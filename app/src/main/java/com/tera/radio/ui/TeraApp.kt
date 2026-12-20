@@ -1,0 +1,413 @@
+package com.tera.radio.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.Wifi
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import android.content.Intent
+import android.net.Uri
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.tera.radio.BuildConfig
+import com.tera.radio.data.RadioRepository
+import com.tera.radio.data.Station
+import com.tera.radio.player.RadioPlayer
+import com.tera.radio.ui.components.StationDetailsDialog
+import com.tera.radio.ui.screens.HomeScreen
+import com.tera.radio.ui.screens.SearchScreen
+import com.tera.radio.ui.screens.SettingsScreen
+import com.tera.radio.ui.theme.Accent
+import com.tera.radio.ui.theme.AccentDim
+import com.tera.radio.ui.theme.Bg
+import com.tera.radio.ui.theme.InkMuted
+import com.tera.radio.ui.theme.Surface2
+import com.tera.radio.ui.theme.ThemeMode
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+
+private enum class Tab(val label: String) { Home("Home"), Search("Search"), Settings("Settings") }
+
+@Composable
+fun TeraApp(repo: RadioRepository, player: RadioPlayer) {
+    var tab by rememberSaveable { mutableStateOf(Tab.Home) }
+    val playerState by player.state.collectAsState()
+
+    val favorites by repo.favorites.collectAsState(initial = emptyList())
+    val recents by repo.recents.collectAsState(initial = emptyList())
+    val playCounts by repo.playCounts.collectAsState(initial = emptyMap())
+    val lowData by repo.lowData.collectAsState(initial = true)
+    val preferLowBitrate by repo.preferLowBitrate.collectAsState(initial = true)
+    val sleepMinutes by repo.sleepMinutes.collectAsState(initial = 0)
+    val autoReconnect by repo.autoReconnect.collectAsState(initial = true)
+    val reconnectDelay by repo.reconnectDelay.collectAsState(initial = 8)
+    val bufferMb by repo.bufferMb.collectAsState(initial = 150)
+    val savedVolume by repo.volume.collectAsState(initial = 1f)
+    val savedMuted by repo.muted.collectAsState(initial = false)
+    val shuffleAutoAdvance by repo.shuffleAutoAdvance.collectAsState(initial = false)
+    val shuffleInterval by repo.shuffleInterval.collectAsState(initial = 5)
+    val shuffleRememberHistory by repo.shuffleRememberHistory.collectAsState(initial = true)
+    val shuffleHistorySize by repo.shuffleHistorySize.collectAsState(initial = 5)
+    val maxHistory by repo.maxHistory.collectAsState(initial = 10)
+    val searchHistory by repo.searchHistory.collectAsState(initial = emptyList())
+    val blockedStations by repo.blockedStations.collectAsState(initial = emptyList())
+    val themeModeName by repo.themeMode.collectAsState(initial = "DARK")
+    val themeMode = runCatching { ThemeMode.valueOf(themeModeName) }.getOrDefault(ThemeMode.DARK)
+    val updateUrl by repo.updateUrl.collectAsState(initial = "https://github.com/ImmortalBeggar/tricklenet-planetary-radio/releases")
+
+    val scope = rememberCoroutineScope()
+    val snackbar = remember { SnackbarHostState() }
+    val clipboard = LocalClipboardManager.current
+    val context = androidx.compose.ui.platform.LocalContext.current
+
+    var detailsStation by remember { mutableStateOf<Station?>(null) }
+    var shuffleQueue by remember { mutableStateOf<List<Station>>(emptyList()) }
+    var shuffleIndex by remember { mutableStateOf(-1) }
+    val shufflePlayed = remember { linkedSetOf<String>() }
+    var shufflePlayedVersion by remember { mutableStateOf(0) }
+
+    fun notify(text: String) {
+        scope.launch { snackbar.showSnackbar(text) }
+    }
+
+    fun checkForUpdates() {
+        scope.launch {
+            notify("Checking for updates…")
+            val result = repo.checkLatestRelease(updateUrl)
+            result.onSuccess { latest ->
+                if (latest == null) {
+                    notify("No published release found at that URL.")
+                } else if (repo.isNewerVersion(latest.versionName, BuildConfig.VERSION_NAME)) {
+                    notify("Update ${latest.versionName} available — opening release page")
+                    runCatching {
+                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(latest.htmlUrl)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                    }.onFailure { notify("Could not open browser.") }
+                } else {
+                    notify("You are up to date (v${BuildConfig.VERSION_NAME}).")
+                }
+            }.onFailure { err ->
+                notify(err.message ?: "Update check failed.")
+            }
+        }
+    }
+
+    LaunchedEffect(autoReconnect, reconnectDelay, bufferMb, savedVolume, savedMuted) {
+        player.configure(autoReconnect, reconnectDelay, bufferMb, savedVolume, savedMuted)
+    }
+
+    // Sleep timer: counts down only while audio is actually playing.
+    var sleepRemainingSec by remember { mutableStateOf<Int?>(null) }
+    LaunchedEffect(sleepMinutes) {
+        sleepRemainingSec = if (sleepMinutes > 0) sleepMinutes * 60 else null
+    }
+    LaunchedEffect(playerState.isPlaying, sleepRemainingSec) {
+        if (!playerState.isPlaying || sleepRemainingSec == null || sleepRemainingSec!! <= 0) return@LaunchedEffect
+        while ((sleepRemainingSec ?: 0) > 0 && playerState.isPlaying) {
+            delay(1000)
+            sleepRemainingSec = (sleepRemainingSec ?: 0) - 1
+        }
+        if ((sleepRemainingSec ?: 0) <= 0) {
+            player.stop()
+            repo.setSleepMinutes(0)
+            sleepRemainingSec = null
+        }
+    }
+
+    fun markShufflePlayed(station: Station) {
+        if (!shuffleRememberHistory) return
+        shufflePlayed.remove(station.stationuuid)
+        shufflePlayed.add(station.stationuuid)
+        while (shufflePlayed.size > shuffleHistorySize) {
+            shufflePlayed.remove(shufflePlayed.iterator().next())
+        }
+        shufflePlayedVersion++
+    }
+
+    fun nextShuffleIndex(): Int? {
+        if (shuffleQueue.isEmpty()) return null
+        var candidate = if (shuffleIndex < 0) 0 else shuffleIndex + 1
+        if (candidate >= shuffleQueue.size) return null
+        if (shuffleRememberHistory) {
+            while (candidate < shuffleQueue.size && shufflePlayed.contains(shuffleQueue[candidate].stationuuid)) {
+                candidate++
+            }
+            if (candidate >= shuffleQueue.size) return null
+        }
+        return candidate
+    }
+
+    fun playStation(station: Station) {
+        player.play(station)
+        val index = shuffleQueue.indexOfFirst { it.stationuuid == station.stationuuid }
+        if (index >= 0) {
+            shuffleIndex = index
+            markShufflePlayed(station)
+        }
+        scope.launch { repo.markPlayed(station) }
+    }
+
+    fun playShuffleNext() {
+        val index = nextShuffleIndex()
+        if (index == null) {
+            notify("No more unplayed stations in this shuffle list.")
+            return
+        }
+        val station = shuffleQueue[index]
+        shuffleIndex = index
+        playStation(station)
+    }
+
+    fun playShufflePrevious() {
+        if (shuffleQueue.isEmpty()) return
+        val index = (shuffleIndex - 1).coerceAtLeast(0)
+        shuffleIndex = index
+        playStation(shuffleQueue[index])
+    }
+
+    // TUI-like auto-advance for shuffle discovery.
+    LaunchedEffect(
+        shuffleAutoAdvance,
+        shuffleInterval,
+        shuffleQueue,
+        shuffleIndex,
+        shufflePlayedVersion,
+        playerState.isPlaying,
+        playerState.current?.stationuuid,
+    ) {
+        if (!shuffleAutoAdvance || shuffleQueue.isEmpty() || !playerState.isPlaying) return@LaunchedEffect
+        delay(shuffleInterval * 60_000L)
+        playShuffleNext()
+    }
+
+    Scaffold(
+        containerColor = Bg,
+        snackbarHost = { SnackbarHost(hostState = snackbar) },
+        topBar = {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .statusBarsPadding()
+                    .padding(horizontal = 20.dp, vertical = 14.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        "TRICKLENET",
+                        style = MaterialTheme.typography.titleLarge,
+                        color = Accent,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 1.5.sp
+                    )
+                    Text("Planetary Radio 💦🌍📻", style = MaterialTheme.typography.labelMedium, color = InkMuted)
+                }
+                if (lowData) {
+                    DataBadge()
+                }
+            }
+        },
+        bottomBar = {
+            Column {
+                NowPlayingBar(
+                    state = playerState,
+                    isFavorite = playerState.current?.let { c -> favorites.any { it.stationuuid == c.stationuuid } } ?: false,
+                    sleepRemainingSec = sleepRemainingSec,
+                    canGoPrevious = shuffleIndex > 0,
+                    canGoNext = nextShuffleIndex() != null,
+                    onTogglePlay = { player.togglePause() },
+                    onStop = { player.stop(); scope.launch { repo.setSleepMinutes(0) } },
+                    onToggleFavorite = { playerState.current?.let { s -> scope.launch { repo.toggleFavorite(s) } } },
+                    onOpenDetails = { playerState.current?.let { detailsStation = it } },
+                    onToggleMute = { scope.launch { repo.setMuted(!savedMuted) } },
+                    onVolumeChange = { value -> scope.launch { repo.setVolume(value) } },
+                    onPrevious = { playShufflePrevious() },
+                    onNext = { playShuffleNext() },
+                )
+                NavigationBar(containerColor = Surface2, tonalElevation = 0.dp) {
+                    val items = listOf(
+                        Tab.Home to Icons.Rounded.Home,
+                        Tab.Search to Icons.Rounded.Search,
+                        Tab.Settings to Icons.Rounded.Settings
+                    )
+                    items.forEach { (t, icon) ->
+                        NavigationBarItem(
+                            selected = tab == t,
+                            onClick = { tab = t },
+                            icon = { Icon(icon, contentDescription = t.label) },
+                            label = { Text(t.label) },
+                            colors = NavigationBarItemDefaults.colors(
+                                selectedIconColor = Accent,
+                                selectedTextColor = Accent,
+                                indicatorColor = AccentDim.copy(alpha = 0.35f),
+                                unselectedIconColor = InkMuted,
+                                unselectedTextColor = InkMuted,
+                            )
+                        )
+                    }
+                }
+            }
+        }
+    ) { padding ->
+        Box(Modifier.padding(padding).fillMaxSize()) {
+            when (tab) {
+                Tab.Home -> HomeScreen(
+                    favorites = favorites,
+                    recents = recents,
+                    playCounts = playCounts,
+                    currentId = playerState.current?.stationuuid,
+                    isPlaying = playerState.isPlaying,
+                    onPlay = ::playStation,
+                    onToggleFavorite = { s -> scope.launch { repo.toggleFavorite(s) } },
+                    onOpenDetails = { detailsStation = it },
+                    onGoSearch = { tab = Tab.Search }
+                )
+                Tab.Search -> SearchScreen(
+                    repo = repo,
+                    lowData = lowData,
+                    favorites = favorites,
+                    currentId = playerState.current?.stationuuid,
+                    isPlaying = playerState.isPlaying,
+                    searchHistory = searchHistory,
+                    onPlay = ::playStation,
+                    onToggleFavorite = { s -> scope.launch { repo.toggleFavorite(s) } },
+                    onOpenDetails = { detailsStation = it },
+                    onShuffle = { picks ->
+                        shuffleQueue = picks
+                        shuffleIndex = -1
+                        shufflePlayed.clear()
+                        shufflePlayedVersion++
+                        notify("Shuffle ready: ${picks.size} stations")
+                    }
+                )
+                Tab.Settings -> SettingsScreen(
+                    lowData = lowData,
+                    preferLowBitrate = preferLowBitrate,
+                    sleepMinutes = sleepMinutes,
+                    autoReconnect = autoReconnect,
+                    reconnectDelay = reconnectDelay,
+                    bufferMb = bufferMb,
+                    volume = savedVolume,
+                    muted = savedMuted,
+                    shuffleAutoAdvance = shuffleAutoAdvance,
+                    shuffleInterval = shuffleInterval,
+                    shuffleRememberHistory = shuffleRememberHistory,
+                    shuffleHistorySize = shuffleHistorySize,
+                    maxHistory = maxHistory,
+                    searchHistory = searchHistory,
+                    blockedStations = blockedStations,
+                    onLowDataChange = { scope.launch { repo.setLowData(it) } },
+                    onPreferLowBitrateChange = { scope.launch { repo.setPreferLowBitrate(it) } },
+                    onSleepChange = { scope.launch { repo.setSleepMinutes(it) } },
+                    onAutoReconnectChange = { scope.launch { repo.setAutoReconnect(it) } },
+                    onReconnectDelayChange = { scope.launch { repo.setReconnectDelay(it) } },
+                    onBufferMbChange = { scope.launch { repo.setBufferMb(it) } },
+                    onVolumeChange = { value -> scope.launch { repo.setVolume(value) } },
+                    onMutedChange = { value -> scope.launch { repo.setMuted(value) } },
+                    onShuffleAutoAdvanceChange = { scope.launch { repo.setShuffleAutoAdvance(it) } },
+                    onShuffleIntervalChange = { scope.launch { repo.setShuffleInterval(it) } },
+                    onShuffleRememberChange = { scope.launch { repo.setShuffleRememberHistory(it) } },
+                    onShuffleHistorySizeChange = { scope.launch { repo.setShuffleHistorySize(it) } },
+                    onMaxHistoryChange = { scope.launch { repo.setMaxHistory(it) } },
+                    onClearHistory = {
+                        scope.launch {
+                            repo.clearSearchHistory()
+                            notify("Search history cleared")
+                        }
+                    },
+                    onUnblock = { station ->
+                        scope.launch {
+                            repo.unblockStation(station)
+                            notify("${station.name} unhidden")
+                        }
+                    },
+                    themeMode = themeMode,
+                    updateUrl = updateUrl,
+                    onThemeModeChange = { mode -> scope.launch { repo.setThemeMode(mode.name) } },
+                    onUpdateUrlChange = { url -> scope.launch { repo.setUpdateUrl(url) } },
+                    onCheckForUpdates = ::checkForUpdates,
+                    onExportFavorites = {
+                        scope.launch {
+                            val json = repo.exportFavoritesJson()
+                            clipboard.setText(AnnotatedString(json))
+                            notify("Favorites JSON copied to clipboard")
+                        }
+                    },
+                    onImportFavorites = {
+                        scope.launch {
+                            val raw = clipboard.getText()?.text?.toString().orEmpty()
+                            if (raw.isBlank()) {
+                                notify("Copy favorites JSON to the clipboard first")
+                            } else {
+                                val result = repo.importFavoritesJson(raw)
+                                result.onSuccess { count -> notify("$count favorites imported") }
+                                    .onFailure { err -> notify(err.message ?: "Import failed") }
+                            }
+                        }
+                    },
+                )
+            }
+
+            detailsStation?.let { station ->
+                StationDetailsDialog(
+                    station = station,
+                    repo = repo,
+                    isFavorite = favorites.any { it.stationuuid == station.stationuuid },
+                    onDismiss = { detailsStation = null },
+                    onPlay = { playStation(station) },
+                    onToggleFavorite = { scope.launch { repo.toggleFavorite(station) } },
+                    onMessage = { message -> notify(message) },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun DataBadge() {
+    Row(
+        modifier = Modifier
+            .clip(RoundedCornerShape(999.dp))
+            .background(AccentDim.copy(alpha = 0.35f))
+            .padding(horizontal = 10.dp, vertical = 5.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(Icons.Rounded.Wifi, contentDescription = null, tint = Accent, modifier = Modifier.size(14.dp))
+        Spacer(Modifier.width(4.dp))
+        Text("Low data", color = Accent, style = MaterialTheme.typography.labelMedium)
+    }
+}
