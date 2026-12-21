@@ -1,12 +1,12 @@
 # Tricklenet Planetary Radio 💦🌍📻 (Android)
 
-An unofficial native Android radio app by **Gorky Abrol (pen name: Immortal Beggar)**, inspired by [TERA](https://github.com/shinokada/tera) by Shinichi Okada (shinokada).
+An unofficial native Android radio app by **Gorky Abrol (Immortal Beggar)**, inspired by [TERA](https://github.com/shinokada/tera) by Shinichi Okada (shinokada).
 
 Tricklenet Planetary Radio brings a lightweight, TERA-inspired radio experience to Android with a modern Jetpack Compose UI, tuned for slow/2G networks.
 
 ## Credits
 
-- **Android app:** Gorky Abrol (pen name: Immortal Beggar)
+- **Android app:** Gorky Abrol ( Immortal Beggar)
 - **Original TERA (terminal radio) inspiration:** Shinichi Okada (shinokada) — https://github.com/shinokada/tera
 - **Radio directory/streams metadata:** [Radio Browser](https://www.radio-browser.info/)
 
