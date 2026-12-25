@@ -133,8 +133,13 @@ fun SearchScreen(
         }
     }
 
-    Column(modifier = Modifier.fillMaxSize()) {
-        Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        item {
+            Column(modifier = Modifier.fillMaxWidth()) {
             OutlinedTextField(
                 value = query,
                 onValueChange = { query = it },
@@ -272,16 +277,12 @@ fun SearchScreen(
                     "No stations found.",
                     color = InkDim,
                     style = MaterialTheme.typography.bodyMedium,
-                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp)
+                    modifier = Modifier.padding(horizontal = 4.dp, vertical = 8.dp)
                 )
             }
         }
+        }
 
-        LazyColumn(
-            modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
             if (results.isNotEmpty()) {
                 item {
                     SectionHeader(
@@ -308,7 +309,6 @@ fun SearchScreen(
             }
             item { Spacer(Modifier.height(80.dp)) }
         }
-    }
 }
 
 private fun friendlyNetError(t: Throwable): String {
