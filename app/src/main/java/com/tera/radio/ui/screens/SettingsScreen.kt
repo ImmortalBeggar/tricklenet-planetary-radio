@@ -4,6 +4,8 @@ import com.tera.radio.BuildConfig
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -382,6 +384,7 @@ private fun SettingToggle(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun <T> ChoiceChips(
     title: String,
@@ -392,7 +395,10 @@ private fun <T> ChoiceChips(
 ) {
     Text(title, style = MaterialTheme.typography.labelMedium, color = InkMuted)
     Spacer(Modifier.height(6.dp))
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
         options.forEach { option ->
             FilterChip(
                 selected = selected == option,
@@ -432,5 +438,51 @@ private fun SettingCard(title: String, subtitle: String?, content: @Composable (
             Spacer(Modifier.height(12.dp))
             content()
         }
+    }
+}
+
+@androidx.compose.ui.tooling.preview.Preview(showBackground = true, backgroundColor = 0xFF0B0F12)
+@Composable
+private fun SettingsScreenPreview() {
+    com.tera.radio.ui.theme.TeraTheme {
+        SettingsScreen(
+            lowData = true,
+            preferLowBitrate = false,
+            sleepMinutes = 0,
+            autoReconnect = true,
+            reconnectDelay = 8,
+            bufferMb = 200,
+            volume = 0.74f,
+            muted = false,
+            shuffleAutoAdvance = true,
+            shuffleInterval = 5,
+            shuffleRememberHistory = true,
+            shuffleHistorySize = 5,
+            maxHistory = 10,
+            searchHistory = emptyList(),
+            blockedStations = emptyList(),
+            themeMode = ThemeMode.DARK,
+            updateUrl = "",
+            onLowDataChange = {},
+            onPreferLowBitrateChange = {},
+            onSleepChange = {},
+            onAutoReconnectChange = {},
+            onReconnectDelayChange = {},
+            onBufferMbChange = {},
+            onVolumeChange = {},
+            onMutedChange = {},
+            onShuffleAutoAdvanceChange = {},
+            onShuffleIntervalChange = {},
+            onShuffleRememberChange = {},
+            onShuffleHistorySizeChange = {},
+            onMaxHistoryChange = {},
+            onClearHistory = {},
+            onUnblock = {},
+            onThemeModeChange = {},
+            onExportFavorites = {},
+            onImportFavorites = {},
+            onUpdateUrlChange = {},
+            onCheckForUpdates = {},
+        )
     }
 }

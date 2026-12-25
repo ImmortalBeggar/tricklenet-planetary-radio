@@ -97,10 +97,63 @@ fun TeraApp(repo: RadioRepository, player: RadioPlayer) {
     val context = androidx.compose.ui.platform.LocalContext.current
 
     var detailsStation by remember { mutableStateOf<Station?>(null) }
+    var availableUpdate by remember { mutableStateOf<com.tera.radio.data.AppUpdater.UpdateInfo?>(null) }
+    val updater = remember { com.tera.radio.data.AppUpdater(context.applicationContext) }
     var shuffleQueue by remember { mutableStateOf<List<Station>>(emptyList()) }
     var shuffleIndex by remember { mutableStateOf(-1) }
     val shufflePlayed = remember { linkedSetOf<String>() }
     var shufflePlayedVersion by remember { mutableStateOf(0) }
+
+    LaunchedEffect(Unit) {
+        updater.checkForUpdate().onSuccess { info ->
+            if (info != null) availableUpdate = info
+        }
+    }
+
+    LaunchedEffect(playerState.current?.stationuuid, playerState.isPlaying) {
+        com.tera.radio.widget.RadioWidgetProvider.updateState(
+            context.applicationContext,
+            playerState.current?.name,
+            playerState.isPlaying
+        )
+    }
+
+    availableUpdate?.let { info ->
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { availableUpdate = null },
+            title = { Text("Update v${info.versionName} available") },
+            text = {
+                Text(
+                    info.notes.ifBlank {
+                        "A new version of Tricklenet Planetary Radio is ready to download to your Downloads folder and install."
+                    }
+                )
+            },
+            confirmButton = {
+                androidx.compose.material3.Button(
+                    onClick = {
+                        if (info.apkUrl != null) {
+                            updater.downloadAndInstall(info)
+                            scope.launch { snackbar.showSnackbar("Downloading v${info.versionName} to Downloads…") }
+                        } else {
+                            context.startActivity(
+                                android.content.Intent(
+                                    android.content.Intent.ACTION_VIEW,
+                                    android.net.Uri.parse(info.htmlUrl)
+                                )
+                            )
+                        }
+                        availableUpdate = null
+                    }
+                ) { Text(if (info.apkUrl != null) "Download & Install" else "Open Release") }
+            },
+            dismissButton = {
+                androidx.compose.material3.TextButton(onClick = { availableUpdate = null }) {
+                    Text("Later")
+                }
+            }
+        )
+    }
 
     fun notify(text: String) {
         scope.launch { snackbar.showSnackbar(text) }
