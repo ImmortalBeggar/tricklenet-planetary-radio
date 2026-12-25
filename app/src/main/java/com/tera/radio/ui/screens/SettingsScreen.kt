@@ -319,6 +319,21 @@ fun SettingsScreen(
             ) { Text("Check for updates") }
         }
 
+        SettingCard(title = "Community & Ideology", subtitle = "Open, ad-free planetary radio.") {
+            val uriHandler = androidx.compose.ui.platform.LocalUriHandler.current
+            Text(
+                "Tricklenet Planetary Radio is built to be lightweight, ad-free, and respectful of your data and battery — no accounts, no tracking, just direct streams from around the world.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = InkDim
+            )
+            Spacer(Modifier.height(10.dp))
+            Button(
+                onClick = { uriHandler.openUri("https://t.me/Fellow_cultivators_chat_group") },
+                colors = ButtonDefaults.buttonColors(containerColor = Accent, contentColor = MaterialTheme.colorScheme.onPrimary),
+                shape = RoundedCornerShape(12.dp)
+            ) { Text("Join Telegram Community") }
+        }
+
         SettingCard(title = "About & credits", subtitle = null) {
             Text("Tricklenet Planetary Radio 💦🌍📻 v${BuildConfig.VERSION_NAME}", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
             Spacer(Modifier.height(6.dp))

@@ -98,6 +98,7 @@ fun TeraApp(repo: RadioRepository, player: RadioPlayer) {
 
     var detailsStation by remember { mutableStateOf<Station?>(null) }
     var availableUpdate by remember { mutableStateOf<com.tera.radio.data.AppUpdater.UpdateInfo?>(null) }
+    var broadcast by remember { mutableStateOf<com.tera.radio.data.AppUpdater.BroadcastMessage?>(null) }
     val updater = remember { com.tera.radio.data.AppUpdater(context.applicationContext) }
     var shuffleQueue by remember { mutableStateOf<List<Station>>(emptyList()) }
     var shuffleIndex by remember { mutableStateOf(-1) }
@@ -107,6 +108,9 @@ fun TeraApp(repo: RadioRepository, player: RadioPlayer) {
     LaunchedEffect(Unit) {
         updater.checkForUpdate().onSuccess { info ->
             if (info != null) availableUpdate = info
+        }
+        updater.fetchBroadcast().onSuccess { msg ->
+            if (msg != null) broadcast = msg
         }
     }
 

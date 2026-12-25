@@ -31,6 +31,39 @@ class AppUpdater(
         val notes: String,
     )
 
+    data class BroadcastMessage(
+        val id: String,
+        val title: String,
+        val message: String,
+        val ctaLabel: String = "",
+        val ctaUrl: String = "",
+    )
+
+    suspend fun fetchBroadcast(
+        url: String = "https://raw.githubusercontent.com/ImmortalBeggar/tricklenet-planetary-radio/master/broadcast.json",
+    ): Result<BroadcastMessage?> = withContext(Dispatchers.IO) {
+        runCatching {
+            val req = Request.Builder()
+                .url(url)
+                .header("User-Agent", "TricklenetPlanetaryRadio/${BuildConfig.VERSION_NAME}")
+                .build()
+            client.newCall(req).execute().use { resp ->
+                if (!resp.isSuccessful) return@runCatching null
+                val json = JSONObject(resp.body?.string().orEmpty())
+                val title = json.optString("title").trim()
+                val message = json.optString("message").trim()
+                if (title.isBlank() && message.isBlank()) return@runCatching null
+                BroadcastMessage(
+                    id = json.optString("id"),
+                    title = title,
+                    message = message,
+                    ctaLabel = json.optString("ctaLabel"),
+                    ctaUrl = json.optString("ctaUrl"),
+                )
+            }
+        }
+    }
+
     suspend fun checkForUpdate(
         repoOwner: String = "ImmortalBeggar",
         repoName: String = "tricklenet-planetary-radio",
