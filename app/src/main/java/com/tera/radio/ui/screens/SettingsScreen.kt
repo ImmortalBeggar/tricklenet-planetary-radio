@@ -1,5 +1,7 @@
 package com.tera.radio.ui.screens
 
+import com.tera.radio.BuildConfig
+
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -316,7 +318,7 @@ fun SettingsScreen(
         }
 
         SettingCard(title = "About & credits", subtitle = null) {
-            Text("Tricklenet Planetary Radio 💦🌍📻 v1.2.0", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+            Text("Tricklenet Planetary Radio 💦🌍📻 v${BuildConfig.VERSION_NAME}", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
             Spacer(Modifier.height(6.dp))
             Text(
                 "Android app by Gorky Abrol (pen name: Immortal Beggar).",
