@@ -219,6 +219,21 @@ fun StationDetailsDialog(
                         Spacer(Modifier.size(4.dp))
                         Text("Copy URL", color = InkDim)
                     }
+                    TextButton(onClick = {
+                        val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                            type = "text/plain"
+                            putExtra(Intent.EXTRA_SUBJECT, detailed.name)
+                            putExtra(
+                                Intent.EXTRA_TEXT,
+                                "Listen to ${detailed.name} on Tricklenet Planetary Radio:\n${detailed.streamUrl()}"
+                            )
+                        }
+                        context.startActivity(Intent.createChooser(shareIntent, "Share station"))
+                    }) {
+                        Icon(androidx.compose.material.icons.Icons.Rounded.Share, contentDescription = null, tint = InkDim)
+                        Spacer(Modifier.size(4.dp))
+                        Text("Share", color = InkDim)
+                    }
                     if (detailed.homepage.isNotBlank()) {
                         TextButton(onClick = {
                             runCatching {

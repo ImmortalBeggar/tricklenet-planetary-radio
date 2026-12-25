@@ -15,11 +15,11 @@ android {
     compileSdk = 37
 
     defaultConfig {
-        applicationId = "com.tera.radio"
+        applicationId = "com.tricklenet.radio"
         minSdk = 26
         targetSdk = 37
-        versionCode = 5
-        versionName = "2.0.0"
+        versionCode = 6
+        versionName = "2.0.1"
     }
 
     signingConfigs {

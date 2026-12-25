@@ -65,7 +65,11 @@ import kotlinx.coroutines.launch
 private enum class Tab(val label: String) { Home("Home"), Search("Search"), Settings("Settings") }
 
 @Composable
-fun TeraApp(repo: RadioRepository, player: RadioPlayer) {
+fun TeraApp(
+    repo: RadioRepository,
+    player: RadioPlayer,
+    initialStreamUrl: String? = null,
+) {
     var tab by rememberSaveable { mutableStateOf(Tab.Home) }
     val playerState by player.state.collectAsState()
 
@@ -106,6 +110,15 @@ fun TeraApp(repo: RadioRepository, player: RadioPlayer) {
     var shufflePlayedVersion by remember { mutableStateOf(0) }
 
     LaunchedEffect(Unit) {
+        if (!initialStreamUrl.isNullOrBlank()) {
+            val externalStation = Station(
+                name = initialStreamUrl.substringAfterLast('/').ifBlank { "External Stream" },
+                url = initialStreamUrl,
+                urlResolved = initialStreamUrl,
+                tags = "external"
+            )
+            playStation(externalStation)
+        }
         updater.checkForUpdate().onSuccess { info ->
             if (info != null) availableUpdate = info
         }

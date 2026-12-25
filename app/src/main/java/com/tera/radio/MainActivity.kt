@@ -44,7 +44,11 @@ class MainActivity : ComponentActivity() {
                 onDispose { player.release() }
             }
             TeraTheme(mode = themeMode) {
-                TeraApp(repo = repo, player = player)
+                TeraApp(
+                    repo = repo,
+                    player = player,
+                    initialStreamUrl = intent?.dataString
+                )
             }
         }
     }
