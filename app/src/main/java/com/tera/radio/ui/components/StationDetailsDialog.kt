@@ -23,6 +23,7 @@ import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.HowToVote
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledTonalButton
@@ -230,7 +231,7 @@ fun StationDetailsDialog(
                         }
                         context.startActivity(Intent.createChooser(shareIntent, "Share station"))
                     }) {
-                        Icon(androidx.compose.material.icons.Icons.Rounded.Share, contentDescription = null, tint = InkDim)
+                        Icon(Icons.Rounded.Share, contentDescription = null, tint = InkDim)
                         Spacer(Modifier.size(4.dp))
                         Text("Share", color = InkDim)
                     }

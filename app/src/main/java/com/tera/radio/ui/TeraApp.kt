@@ -117,7 +117,7 @@ fun TeraApp(
                 urlResolved = initialStreamUrl,
                 tags = "external"
             )
-            playStation(externalStation)
+            player.play(externalStation)
         }
         updater.checkForUpdate().onSuccess { info ->
             if (info != null) availableUpdate = info
