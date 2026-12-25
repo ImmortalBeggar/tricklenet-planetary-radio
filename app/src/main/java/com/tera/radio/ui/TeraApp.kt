@@ -294,7 +294,17 @@ fun TeraApp(repo: RadioRepository, player: RadioPlayer) {
                     onPlay = ::playStation,
                     onToggleFavorite = { s -> scope.launch { repo.toggleFavorite(s) } },
                     onOpenDetails = { detailsStation = it },
-                    onGoSearch = { tab = Tab.Search }
+                    onGoSearch = { tab = Tab.Search },
+                    onAddCustomStation = { name, url, country, tags ->
+                        scope.launch {
+                            val station = repo.addCustomStation(name, url, country, tags)
+                            playStation(station)
+                            notify("Added ${station.name}")
+                        }
+                    },
+                    onRemoveRecent = { s -> scope.launch { repo.removeRecent(s.stationuuid) } },
+                    onClearRecents = { scope.launch { repo.clearRecents(); notify("Cleared recently played") } },
+                    onClearFavorites = { scope.launch { repo.clearFavorites(); notify("Cleared favorites") } }
                 )
                 Tab.Search -> SearchScreen(
                     repo = repo,

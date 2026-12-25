@@ -145,6 +145,40 @@ class RadioRepository(private val context: Context) {
         }
     }
 
+    suspend fun addCustomStation(
+        name: String,
+        url: String,
+        country: String = "",
+        tags: String = "custom",
+    ): Station {
+        val cleanUrl = url.trim()
+        val station = Station(
+            name = name.trim().ifBlank { cleanUrl },
+            url = cleanUrl,
+            urlResolved = cleanUrl,
+            country = country.trim(),
+            tags = tags.trim().ifBlank { "custom" },
+        )
+        edit { prefs ->
+            val list = Station.listFromJson(prefs[favoritesKey] ?: "[]").toMutableList()
+            list.add(0, station)
+            prefs[favoritesKey] = Station.listToJson(list)
+        }
+        return station
+    }
+
+    suspend fun removeRecent(stationUuid: String) {
+        edit { prefs ->
+            val list = Station.listFromJson(prefs[recentsKey] ?: "[]")
+                .filterNot { it.stationuuid == stationUuid }
+            prefs[recentsKey] = Station.listToJson(list)
+        }
+    }
+
+    suspend fun clearRecents() = edit { it.remove(recentsKey) }
+
+    suspend fun clearFavorites() = edit { it.remove(favoritesKey) }
+
     suspend fun isFavorite(stationId: String): Boolean {
         val list = Station.listFromJson(context.radioDataStore.data.first()[favoritesKey] ?: "[]")
         return list.any { it.stationuuid == stationId }

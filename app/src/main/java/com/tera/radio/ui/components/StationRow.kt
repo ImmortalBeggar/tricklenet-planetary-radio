@@ -10,10 +10,16 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import coil.compose.AsyncImage
+import coil.request.ImageRequest
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -58,6 +64,7 @@ fun StationRow(
     onPlay: () -> Unit,
     onToggleFavorite: () -> Unit,
     onOpenDetails: () -> Unit,
+    onRemove: (() -> Unit)? = null,
 ) {
     Surface(
         onClick = onPlay,
@@ -85,6 +92,20 @@ fun StationRow(
                         tint = if (isCurrent) Accent else InkDim,
                         modifier = Modifier.size(22.dp)
                     )
+                    if (station.favicon.isNotBlank()) {
+                        AsyncImage(
+                            model = ImageRequest.Builder(LocalContext.current)
+                                .data(station.favicon)
+                                .crossfade(true)
+                                .size(128)
+                                .build(),
+                            contentDescription = station.name,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier
+                                .size(44.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                        )
+                    }
                 }
             }
             Spacer(Modifier.size(12.dp))
@@ -125,6 +146,15 @@ fun StationRow(
                     contentDescription = if (isFavorite) "Remove favorite" else "Add favorite",
                     tint = if (isFavorite) Favorite else InkMuted
                 )
+            }
+            if (onRemove != null) {
+                IconButton(onClick = onRemove) {
+                    Icon(
+                        imageVector = Icons.Rounded.Close,
+                        contentDescription = "Remove from list",
+                        tint = InkMuted
+                    )
+                }
             }
         }
     }
