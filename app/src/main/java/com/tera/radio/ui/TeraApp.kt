@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
@@ -148,8 +149,6 @@ fun TeraApp(
                         "A new version of Tricklenet Planetary Radio is ready to download to your Downloads folder and install."
                     }
                 )
-            }
-                }
             },
             confirmButton = {
                 androidx.compose.material3.Button(
@@ -361,7 +360,7 @@ fun TeraApp(
         Box(Modifier.padding(padding).fillMaxSize()) {
             Column(Modifier.fillMaxSize()) {
                 broadcast?.let { msg ->
-                    Surface(
+                    androidx.compose.material3.Surface(
                         modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
                         color = Surface2,
                         shape = RoundedCornerShape(14.dp),
@@ -376,7 +375,7 @@ fun TeraApp(
                                     Text(msg.title, style = MaterialTheme.typography.labelLarge, color = Accent, fontWeight = FontWeight.SemiBold)
                                 }
                                 if (msg.message.isNotBlank()) {
-                                    Text(msg.message, style = MaterialTheme.typography.bodySmall, color = InkDim)
+                                    Text(msg.message, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
                             }
                             if (msg.ctaUrl.isNotBlank()) {
@@ -507,7 +506,6 @@ fun TeraApp(
                     },
                 )
             }
-                }
             }
 
             detailsStation?.let { station ->
@@ -521,7 +519,6 @@ fun TeraApp(
                     onMessage = { message -> notify(message) },
                 )
             }
-                }
             }
         }
     }
