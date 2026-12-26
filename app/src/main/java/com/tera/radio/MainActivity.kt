@@ -1,6 +1,7 @@
 package com.tera.radio
 
 import android.Manifest
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
@@ -12,6 +13,7 @@ import androidx.core.content.ContextCompat
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
 import com.tera.radio.data.RadioRepository
@@ -21,12 +23,21 @@ import com.tera.radio.ui.theme.TeraTheme
 import com.tera.radio.ui.theme.ThemeMode
 
 class MainActivity : ComponentActivity() {
+    private val incomingStreamUrl = mutableStateOf<String?>(null)
+
     private val notificationPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { _ -> }
 
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        incomingStreamUrl.value = intent.dataString
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        incomingStreamUrl.value = intent?.dataString
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
             ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
         ) {
@@ -47,7 +58,7 @@ class MainActivity : ComponentActivity() {
                 TeraApp(
                     repo = repo,
                     player = player,
-                    initialStreamUrl = intent?.dataString
+                    initialStreamUrl = incomingStreamUrl.value
                 )
             }
         }

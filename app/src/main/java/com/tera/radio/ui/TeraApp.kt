@@ -109,7 +109,7 @@ fun TeraApp(
     val shufflePlayed = remember { linkedSetOf<String>() }
     var shufflePlayedVersion by remember { mutableStateOf(0) }
 
-    LaunchedEffect(Unit) {
+    LaunchedEffect(initialStreamUrl) {
         if (!initialStreamUrl.isNullOrBlank()) {
             val externalStation = Station(
                 name = initialStreamUrl.substringAfterLast('/').ifBlank { "External Stream" },
@@ -119,6 +119,9 @@ fun TeraApp(
             )
             player.play(externalStation)
         }
+    }
+
+    LaunchedEffect(Unit) {
         updater.checkForUpdate().onSuccess { info ->
             if (info != null) availableUpdate = info
         }
@@ -145,6 +148,8 @@ fun TeraApp(
                         "A new version of Tricklenet Planetary Radio is ready to download to your Downloads folder and install."
                     }
                 )
+            }
+                }
             },
             confirmButton = {
                 androidx.compose.material3.Button(
@@ -354,7 +359,48 @@ fun TeraApp(
         }
     ) { padding ->
         Box(Modifier.padding(padding).fillMaxSize()) {
-            when (tab) {
+            Column(Modifier.fillMaxSize()) {
+                broadcast?.let { msg ->
+                    Surface(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
+                        color = Surface2,
+                        shape = RoundedCornerShape(14.dp),
+                        border = androidx.compose.foundation.BorderStroke(1.dp, Accent.copy(alpha = 0.4f))
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(12.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                if (msg.title.isNotBlank()) {
+                                    Text(msg.title, style = MaterialTheme.typography.labelLarge, color = Accent, fontWeight = FontWeight.SemiBold)
+                                }
+                                if (msg.message.isNotBlank()) {
+                                    Text(msg.message, style = MaterialTheme.typography.bodySmall, color = InkDim)
+                                }
+                            }
+                            if (msg.ctaUrl.isNotBlank()) {
+                                androidx.compose.material3.TextButton(
+                                    onClick = {
+                                        runCatching {
+                                            context.startActivity(
+                                                android.content.Intent(
+                                                    android.content.Intent.ACTION_VIEW,
+                                                    android.net.Uri.parse(msg.ctaUrl)
+                                                )
+                                            )
+                                        }
+                                    }
+                                ) { Text(msg.ctaLabel.ifBlank { "Open" }, color = Accent) }
+                            }
+                            androidx.compose.material3.IconButton(onClick = { broadcast = null }) {
+                                Icon(Icons.Rounded.Close, contentDescription = "Dismiss", tint = InkMuted)
+                            }
+                        }
+                    }
+                }
+                Box(Modifier.weight(1f).fillMaxWidth()) {
+                    when (tab) {
                 Tab.Home -> HomeScreen(
                     favorites = favorites,
                     recents = recents,
@@ -461,6 +507,8 @@ fun TeraApp(
                     },
                 )
             }
+                }
+            }
 
             detailsStation?.let { station ->
                 StationDetailsDialog(
@@ -472,6 +520,8 @@ fun TeraApp(
                     onToggleFavorite = { scope.launch { repo.toggleFavorite(station) } },
                     onMessage = { message -> notify(message) },
                 )
+            }
+                }
             }
         }
     }

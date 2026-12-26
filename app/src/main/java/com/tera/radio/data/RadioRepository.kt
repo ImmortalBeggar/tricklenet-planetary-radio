@@ -7,6 +7,7 @@ import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.tera.radio.BuildConfig
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
@@ -384,7 +385,7 @@ class RadioRepository(private val context: Context) {
 
     private fun get(url: okhttp3.HttpUrl): String {
         val req = Request.Builder().url(url)
-            .header("User-Agent", "TeraRadio/1.1 (Android)")
+            .header("User-Agent", "TricklenetRadio/${BuildConfig.VERSION_NAME} (Android)")
             .build()
         return client.newCall(req).execute().use { resp ->
             if (!resp.isSuccessful) error("HTTP ${resp.code}")
@@ -409,7 +410,7 @@ class RadioRepository(private val context: Context) {
         for (s in servers) {
             val ok = runCatching {
                 val req = Request.Builder().url("$s/json/stats")
-                    .header("User-Agent", "TeraRadio/1.1 (Android)")
+                    .header("User-Agent", "TricklenetRadio/${BuildConfig.VERSION_NAME} (Android)")
                     .build()
                 client.newCall(req).execute().use { it.isSuccessful }
             }.getOrDefault(false)
@@ -462,7 +463,7 @@ class RadioRepository(private val context: Context) {
             }
             val api = "https://api.github.com/repos/$repoPath/releases/latest"
             val req = Request.Builder().url(api)
-                .header("User-Agent", "TeraRadio/1.2 (Android)")
+                .header("User-Agent", "TricklenetRadio/${BuildConfig.VERSION_NAME} (Android)")
                 .header("Accept", "application/vnd.github+json")
                 .build()
             val body = client.newCall(req).execute().use { resp ->
