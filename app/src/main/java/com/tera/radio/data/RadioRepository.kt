@@ -180,6 +180,83 @@ class RadioRepository(private val context: Context) {
 
     suspend fun clearFavorites() = edit { it.remove(favoritesKey) }
 
+    /**
+     * Loads the bundled Hindi/Bangla/English station library (and optionally refreshes
+     * from GitHub) and adds matching stations to Favorites for instant playback.
+     */
+    suspend fun preloadLibrary(languages: Set<String>): Int = withContext(Dispatchers.IO) {
+        val raw = runCatching {
+            val req = okhttp3.Request.Builder()
+                .url("https://raw.githubusercontent.com/ImmortalBeggar/tricklenet-planetary-radio/master/stations_preload.json")
+                .header("User-Agent", "TricklenetRadio/${BuildConfig.VERSION_NAME} (Android)")
+                .build()
+            client.newCall(req).execute().use { resp ->
+                if (resp.isSuccessful) resp.body?.string() else null
+            }
+        }.getOrNull() ?: context.assets.open("stations_preload.json").bufferedReader().use { it.readText() }
+
+        val all = Station.listFromJson(raw)
+        val wanted = if (languages.isEmpty()) all else all.filter { st ->
+            val lang = st.language.lowercase()
+            val tags = st.tags.lowercase()
+            languages.any { l -> lang.contains(l.lowercase()) || tags.contains(l.lowercase()) }
+        }
+        var added = 0
+        edit { prefs ->
+            val current = Station.listFromJson(prefs[favoritesKey] ?: "[]").toMutableList()
+            val existing = current.map { it.stationuuid }.toMutableSet()
+            wanted.forEach { st ->
+                if (existing.add(st.stationuuid)) {
+                    current.add(st)
+                    added++
+                }
+            }
+            prefs[favoritesKey] = Station.listToJson(current)
+        }
+        added
+    }
+
+    /**
+     * Multi-keyword, fuzzy-capable search across name, tags, language, and country,
+     * prioritizing working low-bitrate streams when [maxBitrateKbps] or [lowData] is active.
+     */
+    suspend fun smartSearch(
+        query: String,
+        maxBitrateKbps: Int,
+        lowData: Boolean,
+        limit: Int = 35,
+    ): Result<List<Station>> = withContext(Dispatchers.IO) {
+        runCatching {
+            val terms = query.trim().lowercase().split(Regex("\\s+")).filter { it.isNotBlank() }
+            if (terms.isEmpty()) return@runCatching topVoted(limit, lowData).getOrThrow()
+
+            val primary = terms.first()
+            val byName = search(primary, SearchMode.NAME, limit = limit, lowData = lowData).getOrDefault(emptyList())
+            val byTag = if (byName.size < 8) {
+                search(primary, SearchMode.TAG, limit = limit, lowData = lowData).getOrDefault(emptyList())
+            } else emptyList()
+            val byLang = if (byName.size + byTag.size < 8) {
+                search(primary, SearchMode.LANGUAGE, limit = limit, lowData = lowData).getOrDefault(emptyList())
+            } else emptyList()
+
+            val merged = (byName + byTag + byLang).distinctBy { it.stationuuid }
+            val filtered = merged.filter { st ->
+                val haystack = "${st.name} ${st.tags} ${st.language} ${st.country}".lowercase()
+                terms.all { t -> haystack.contains(t) }
+            }.ifEmpty { merged }
+
+            val bitrateFiltered = if (maxBitrateKbps in 1..319) {
+                filtered.filter { it.bitrate == 0 || it.bitrate <= maxBitrateKbps }.ifEmpty { filtered }
+            } else filtered
+
+            if (lowData || maxBitrateKbps in 1..128) {
+                bitrateFiltered.sortedWith(compareBy<Station> { if (it.bitrate <= 0) 999 else it.bitrate }.thenByDescending { it.votes })
+            } else {
+                bitrateFiltered.sortedByDescending { it.votes }
+            }
+        }
+    }
+
     suspend fun isFavorite(stationId: String): Boolean {
         val list = Station.listFromJson(context.radioDataStore.data.first()[favoritesKey] ?: "[]")
         return list.any { it.stationuuid == stationId }

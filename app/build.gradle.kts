@@ -18,8 +18,8 @@ android {
         applicationId = "com.tricklenet.radio"
         minSdk = 26
         targetSdk = 37
-        versionCode = 7
-        versionName = "2.0.2"
+        versionCode = 8
+        versionName = "2.1.0"
     }
 
     signingConfigs {

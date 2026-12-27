@@ -319,6 +319,19 @@ fun SettingsScreen(
             ) { Text("Check for updates") }
         }
 
+        SettingCard(
+            title = "Experimental (Low-Bandwidth)",
+            subtitle = "Tips & controls for 2G / weak connections."
+        ) {
+            Text(
+                "• Auto Low-Bitrate Priority: When Low Data mode is on, searches and smart discovery automatically sort lowest-bitrate working streams (32–64 kbps) first.\n" +
+                    "• Smaller Stream Buffer: Set Stream Buffer to 50 MB above for faster startup on slow networks, or 150–200 MB on unstable mobile data.\n" +
+                    "• Mono / Speech Legibility: AAC+ and 48–64 kbps streams preserve clear voice & music at ~20–30 MB/hour.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = InkDim
+            )
+        }
+
         SettingCard(title = "Community & Ideology", subtitle = "Open, ad-free planetary radio.") {
             val uriHandler = androidx.compose.ui.platform.LocalUriHandler.current
             Text(

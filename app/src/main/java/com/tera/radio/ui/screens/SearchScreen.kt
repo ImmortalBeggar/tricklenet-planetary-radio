@@ -72,7 +72,7 @@ fun SearchScreen(
 ) {
     var query by rememberSaveable { mutableStateOf("") }
     var mode by rememberSaveable { mutableStateOf(SearchMode.NAME) }
-    var bitrate by rememberSaveable { mutableStateOf(BitrateFilter.ALL) }
+    var preferredBitrate by rememberSaveable { mutableStateOf(if (lowData) 64f else 320f) }
     var results by remember { mutableStateOf<List<Station>>(emptyList()) }
     var loading by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
@@ -88,7 +88,7 @@ fun SearchScreen(
         hasSearched = true
         shuffleResults = false
         scope.launch {
-            val res = repo.search(q, mode, limit = 30, lowData = lowData, bitrate = bitrate)
+            val res = repo.smartSearch(q, maxBitrateKbps = preferredBitrate.toInt(), lowData = lowData, limit = 35)
             loading = false
             res.onSuccess { list ->
                 results = list
@@ -181,29 +181,15 @@ fun SearchScreen(
                 }
             }
             Spacer(Modifier.height(8.dp))
-            Text("Quality", style = MaterialTheme.typography.labelMedium, color = InkMuted)
-            Spacer(Modifier.height(4.dp))
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                items(BitrateFilter.entries.toList()) { filter ->
-                    FilterChip(
-                        selected = bitrate == filter,
-                        onClick = { bitrate = filter },
-                        label = { Text(filter.label) },
-                        colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = Accent.copy(alpha = 0.2f),
-                            selectedLabelColor = Accent,
-                            containerColor = Surface2,
-                            labelColor = InkDim,
-                        ),
-                        border = FilterChipDefaults.filterChipBorder(
-                            enabled = true,
-                            selected = bitrate == filter,
-                            selectedBorderColor = Accent.copy(alpha = 0.5f),
-                            borderColor = Border,
-                        )
-                    )
-                }
-            }
+            val bitrateLabel = if (preferredBitrate >= 320f) "Any (up to 320+ kbps)" else "Up to ${preferredBitrate.toInt()} kbps"
+            Text("Preferred quality: $bitrateLabel", style = MaterialTheme.typography.labelMedium, color = InkMuted)
+            androidx.compose.material3.Slider(
+                value = preferredBitrate,
+                onValueChange = { preferredBitrate = it },
+                valueRange = 32f..320f,
+                steps = 8,
+                modifier = Modifier.fillMaxWidth()
+            )
             if (searchHistory.isNotEmpty()) {
                 Spacer(Modifier.height(10.dp))
                 Text("Recent searches", style = MaterialTheme.typography.labelMedium, color = InkMuted)
