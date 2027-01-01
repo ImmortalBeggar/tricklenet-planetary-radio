@@ -15,14 +15,19 @@ import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.json.JSONObject
+import java.util.concurrent.TimeUnit
 
 /**
- * Handles automatic GitHub release checks and in-app APK download + installation
- * via Android's [DownloadManager] into the shared Downloads folder.
+ * Handles automatic GitHub release checks, broadcast message fetching, and
+ * user-confirmed APK download + installation via Android's [DownloadManager].
  */
 class AppUpdater(
     private val context: Context,
-    private val client: OkHttpClient = OkHttpClient(),
+    private val client: OkHttpClient = OkHttpClient.Builder()
+        .connectTimeout(8, TimeUnit.SECONDS)
+        .readTimeout(12, TimeUnit.SECONDS)
+        .followRedirects(true)
+        .build(),
 ) {
     data class UpdateInfo(
         val versionName: String,
@@ -82,19 +87,24 @@ class AppUpdater(
 
                 val assets = json.optJSONArray("assets")
                 var apkUrl: String? = null
+                var fallbackApk: String? = null
                 if (assets != null) {
                     for (i in 0 until assets.length()) {
                         val asset = assets.optJSONObject(i) ?: continue
                         val name = asset.optString("name")
-                        if (name.endsWith(".apk", ignoreCase = true)) {
-                            apkUrl = asset.optString("browser_download_url")
+                        if (!name.endsWith(".apk", ignoreCase = true)) continue
+                        val url = asset.optString("browser_download_url")
+                        if (fallbackApk == null) fallbackApk = url
+                        // Prefer the signed release APK over debug when both are attached.
+                        if (name.contains("release", ignoreCase = true)) {
+                            apkUrl = url
                             break
                         }
                     }
                 }
                 UpdateInfo(
                     versionName = tag,
-                    apkUrl = apkUrl,
+                    apkUrl = apkUrl ?: fallbackApk,
                     htmlUrl = json.optString("html_url"),
                     notes = json.optString("body"),
                 )
@@ -108,8 +118,9 @@ class AppUpdater(
      */
     fun downloadAndInstall(info: UpdateInfo) {
         val url = info.apkUrl ?: return
+        val appCtx = context.applicationContext
         val fileName = "tricklenet-planetary-radio-v${info.versionName}.apk"
-        val dm = context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
+        val dm = appCtx.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
         val request = DownloadManager.Request(Uri.parse(url))
             .setTitle("Tricklenet Radio v${info.versionName}")
             .setDescription("Downloading update...")
@@ -124,28 +135,37 @@ class AppUpdater(
             override fun onReceive(ctx: Context, intent: Intent) {
                 val id = intent.getLongExtra(DownloadManager.EXTRA_DOWNLOAD_ID, -1L)
                 if (id != downloadId) return
-                runCatching { ctx.unregisterReceiver(this) }
+                runCatching { appCtx.unregisterReceiver(this) }
+
+                val query = DownloadManager.Query().setFilterById(downloadId)
+                val status = dm.query(query)?.use { c ->
+                    if (c.moveToFirst()) c.getInt(c.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS)) else -1
+                } ?: -1
+                if (status != DownloadManager.STATUS_SUCCESSFUL) return
+
                 val apkUri = dm.getUriForDownloadedFile(downloadId) ?: return
                 val installIntent = Intent(Intent.ACTION_VIEW).apply {
                     setDataAndType(apkUri, "application/vnd.android.package-archive")
                     flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION
                 }
-                ctx.startActivity(installIntent)
+                runCatching { appCtx.startActivity(installIntent) }
             }
         }
 
         val filter = IntentFilter(DownloadManager.ACTION_DOWNLOAD_COMPLETE)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            ContextCompat.registerReceiver(context, receiver, filter, ContextCompat.RECEIVER_EXPORTED)
+            ContextCompat.registerReceiver(appCtx, receiver, filter, ContextCompat.RECEIVER_EXPORTED)
         } else {
             @Suppress("UnspecifiedRegisterReceiverFlag")
-            context.registerReceiver(receiver, filter)
+            appCtx.registerReceiver(receiver, filter)
         }
     }
 
     private fun isNewer(latest: String, current: String): Boolean {
-        val l = latest.split('.').mapNotNull { it.toIntOrNull() }
-        val c = current.split('.').mapNotNull { it.toIntOrNull() }
+        val l = latest.trim().removePrefix("v").removePrefix("V")
+            .split('.').mapNotNull { it.takeWhile(Char::isDigit).toIntOrNull() }
+        val c = current.trim().removePrefix("v").removePrefix("V")
+            .split('.').mapNotNull { it.takeWhile(Char::isDigit).toIntOrNull() }
         val max = maxOf(l.size, c.size)
         for (i in 0 until max) {
             val lv = l.getOrElse(i) { 0 }

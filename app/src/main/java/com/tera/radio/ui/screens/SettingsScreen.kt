@@ -340,11 +340,49 @@ fun SettingsScreen(
                 color = InkDim
             )
             Spacer(Modifier.height(10.dp))
-            Button(
-                onClick = { uriHandler.openUri("https://t.me/Fellow_cultivators_chat_group") },
-                colors = ButtonDefaults.buttonColors(containerColor = Accent, contentColor = MaterialTheme.colorScheme.onPrimary),
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(
+                    onClick = { uriHandler.openUri("https://t.me/Fellow_cultivators_chat_group") },
+                    colors = ButtonDefaults.buttonColors(containerColor = Accent, contentColor = MaterialTheme.colorScheme.onPrimary),
+                    shape = RoundedCornerShape(12.dp)
+                ) { Text("Join Telegram") }
+                androidx.compose.material3.OutlinedButton(
+                    onClick = { uriHandler.openUri("https://github.com/ImmortalBeggar/tricklenet-planetary-radio") },
+                    shape = RoundedCornerShape(12.dp)
+                ) { Text("Star on GitHub") }
+            }
+        }
+
+        SettingCard(title = "Diagnostics (Doctor)", subtitle = "Device, network & permission snapshot.") {
+            val ctx = androidx.compose.ui.platform.LocalContext.current
+            val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
+            val notifyOk = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
+                androidx.core.content.ContextCompat.checkSelfPermission(
+                    ctx,
+                    android.Manifest.permission.POST_NOTIFICATIONS
+                ) == android.content.pm.PackageManager.PERMISSION_GRANTED
+            } else true
+            val cm = ctx.getSystemService(android.content.Context.CONNECTIVITY_SERVICE) as android.net.ConnectivityManager
+            val caps = cm.getNetworkCapabilities(cm.activeNetwork)
+            val netLabel = when {
+                caps == null -> "Offline"
+                caps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_WIFI) -> "Wi-Fi"
+                caps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_CELLULAR) -> "Cellular"
+                else -> "Connected"
+            }
+            val report = buildString {
+                appendLine("App: Tricklenet Planetary Radio v${BuildConfig.VERSION_NAME} (build ${BuildConfig.VERSION_CODE})")
+                appendLine("Package: ${ctx.packageName}")
+                appendLine("Device: ${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL} (Android ${android.os.Build.VERSION.RELEASE})")
+                appendLine("Network: $netLabel | Low-data: $lowData | Buffer: $bufferMb MB")
+                append("Notifications permission: ${if (notifyOk) "Granted" else "Denied"}")
+            }
+            Text(report, style = MaterialTheme.typography.bodySmall, color = InkDim)
+            Spacer(Modifier.height(8.dp))
+            androidx.compose.material3.OutlinedButton(
+                onClick = { clipboard.setText(androidx.compose.ui.text.AnnotatedString(report)) },
                 shape = RoundedCornerShape(12.dp)
-            ) { Text("Join Telegram Community") }
+            ) { Text("Copy diagnostics") }
         }
 
         SettingCard(title = "About & credits", subtitle = null) {

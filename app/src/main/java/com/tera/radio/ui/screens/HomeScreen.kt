@@ -57,8 +57,10 @@ fun HomeScreen(
     onRemoveRecent: (Station) -> Unit,
     onClearRecents: () -> Unit,
     onClearFavorites: () -> Unit,
+    onPreloadLanguages: (Set<String>) -> Unit,
 ) {
     var showAddDialog by remember { mutableStateOf(false) }
+    var showPreloadDialog by remember { mutableStateOf(false) }
 
     if (showAddDialog) {
         AddCustomStationDialog(
@@ -70,20 +72,42 @@ fun HomeScreen(
         )
     }
 
+    if (showPreloadDialog) {
+        PreloadLibraryDialog(
+            onDismiss = { showPreloadDialog = false },
+            onLoad = { langs ->
+                onPreloadLanguages(langs)
+                showPreloadDialog = false
+            }
+        )
+    }
+
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         item {
-            OutlinedButton(
-                onClick = { showAddDialog = true },
+            Row(
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(14.dp)
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.size(8.dp))
-                Text("Add custom stream URL")
+                OutlinedButton(
+                    onClick = { showAddDialog = true },
+                    modifier = Modifier.weight(1f),
+                    shape = RoundedCornerShape(14.dp)
+                ) {
+                    Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.size(6.dp))
+                    Text("Custom URL")
+                }
+                OutlinedButton(
+                    onClick = { showPreloadDialog = true },
+                    modifier = Modifier.weight(1f),
+                    shape = RoundedCornerShape(14.dp)
+                ) {
+                    Text("Starter Library")
+                }
             }
         }
 
@@ -250,6 +274,57 @@ private fun AddCustomStationDialog(
         dismissButton = {
             TextButton(onClick = onDismiss) {
                 Text("Cancel")
+            }
+        }
+    )
+}
+
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@Composable
+private fun PreloadLibraryDialog(
+    onDismiss: () -> Unit,
+    onLoad: (Set<String>) -> Unit,
+) {
+    val options = listOf("hindi" to "Hindi", "bengali" to "Bangla", "english" to "English", "punjabi" to "Punjabi")
+    var selected by remember { mutableStateOf(setOf("hindi", "bengali", "english")) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Quick starter library") },
+        text = {
+            androidx.compose.foundation.layout.Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    "Preload active low-bitrate stations (music, news, drama & talk) into your Favorites for instant listening:",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = InkDim
+                )
+                androidx.compose.foundation.layout.FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    options.forEach { (key, label) ->
+                        val active = key in selected
+                        androidx.compose.material3.FilterChip(
+                            selected = active,
+                            onClick = {
+                                selected = if (active) selected - key else selected + key
+                            },
+                            label = { Text(label) }
+                        )
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = { onLoad(selected) },
+                enabled = selected.isNotEmpty()
+            ) { Text("Load (${selected.size})") }
+        },
+        dismissButton = {
+            Row {
+                TextButton(onClick = { onLoad(emptySet()) }) { Text("Load All") }
+                TextButton(onClick = onDismiss) { Text("Cancel") }
             }
         }
     )

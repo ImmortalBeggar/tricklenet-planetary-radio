@@ -1,6 +1,6 @@
 # Tricklenet Planetary Radio 💦🌍📻 (Android)
 
-An unofficial native Android radio app by **Gorky Abrol (Immortal Beggar)**, inspired by [TERA](https://github.com/shinokada/tera) by Shinichi Okada (shinokada).
+`com.tricklenet.radio` — an unofficial native Android radio app by **Gorky Abrol (Immortal Beggar)**, inspired by [TERA](https://github.com/shinokada/tera) by Shinichi Okada (shinokada). Sister app to [Tricklenet Planetary Press](https://github.com/ImmortalBeggar/tricklenet-planetary-press) and [TARDIS](https://github.com/ImmortalBeggar/tardis).
 
 Tricklenet Planetary Radio brings a lightweight, TERA-inspired radio experience to Android with a modern Jetpack Compose UI, tuned for slow/2G networks.
 
@@ -16,16 +16,18 @@ This is an independent Android project inspired by TERA, not the official TERA t
 
 ## Features
 
-- Radio Browser search (name/tag/language/country/state) and top stations
-- I Feel Lucky / shuffle discovery with auto-advance and no-repeat history
-- Favorites, recents, play counts, hidden stations
-- Station details: play, favorite, vote, copy stream URL, open homepage, hide
-- Playback controls: play/pause, stop, next/previous (shuffle), volume/mute
-- 2G/low-data mode (default on): smaller result limits, no artwork loading, shorter timeouts
-- Sleep timer, auto-reconnect, retry delay, buffer size
-- Theme modes: Dark / AMOLED / Light
-- Favorites export/import (JSON via clipboard)
-- Update checker (opens GitHub release page; no silent self-install)
+- **Smart multi-keyword & fuzzy search**: matches across name, tags, language, and country with a Preferred Quality slider (32–320+ kbps) and low-bitrate priority in Low Data mode
+- **Starter library (`stations_preload.json`)**: 19 curated low-bitrate Hindi, Bangla, English & Punjabi stations (syncable from GitHub) with 1-tap preload by language on Home
+- **Custom stream URLs & list management**: add any `http://`/`https://` stream, remove individual recents, or clear lists
+- **Station images**: asynchronous Coil loading (128 px cached, instant fallback icon)
+- **Home-screen widget & stream deep-linking**: `RadioWidgetProvider` for quick status/launch and `ACTION_VIEW` support for opening audio/playlist links directly
+- **I Feel Lucky / shuffle discovery** with auto-advance and no-repeat history
+- **Favorites, recents, play counts, hidden stations**
+- **Station details**: play, favorite, vote, copy stream URL, share (`ACTION_SEND`), open homepage, hide
+- **Playback controls**: play/pause, stop, next/previous (shuffle), volume/mute, lock-screen & media notification controls
+- **2G/low-data & Experimental mode**: smaller result limits, configurable buffer (50–200 MB), auto-reconnect, retry delay, sleep timer
+- **Developer Broadcast & Community**: live `broadcast.json` banner, Telegram community link, and Diagnostics (Doctor) snapshot in Settings
+- **Update checker**: checks GitHub Releases on launch, prefers signed release APKs, downloads to `Downloads` and opens Android's package installer (user-confirmed; never silent). *(Note: remove `REQUEST_INSTALL_PACKAGES` for Google Play builds.)*
 
 ## Build
 
@@ -37,7 +39,7 @@ This is an independent Android project inspired by TERA, not the official TERA t
 Release signing reads `keystore.properties` (gitignored). Example:
 
 ```properties
-storeFile=keystore/tera-release.jks
+storeFile=keystore/radio-release.jks
 storePassword=...
 keyAlias=...
 keyPassword=...
