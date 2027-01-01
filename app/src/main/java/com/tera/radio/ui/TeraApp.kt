@@ -14,7 +14,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.MonitorHeart
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Wifi
@@ -47,11 +49,17 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.tera.radio.BuildConfig
+import com.tera.radio.data.ArtworkMode
+import com.tera.radio.data.DataMode
+import com.tera.radio.data.PlaybackMode
+import com.tera.radio.data.RadioLog
 import com.tera.radio.data.RadioRepository
 import com.tera.radio.data.Station
 import com.tera.radio.player.RadioPlayer
 import com.tera.radio.ui.components.StationDetailsDialog
+import com.tera.radio.ui.screens.DoctorScreen
 import com.tera.radio.ui.screens.HomeScreen
+import com.tera.radio.ui.screens.NowScreen
 import com.tera.radio.ui.screens.SearchScreen
 import com.tera.radio.ui.screens.SettingsScreen
 import com.tera.radio.ui.theme.Accent
@@ -63,7 +71,9 @@ import com.tera.radio.ui.theme.ThemeMode
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-private enum class Tab(val label: String) { Home("Home"), Search("Search"), Settings("Settings") }
+private enum class Tab(val label: String) {
+    Home("Home"), Search("Search"), Now("Now"), Doctor("Doctor"), Settings("Settings")
+}
 
 @Composable
 fun TeraApp(
@@ -94,6 +104,14 @@ fun TeraApp(
     val blockedStations by repo.blockedStations.collectAsState(initial = emptyList())
     val themeModeName by repo.themeMode.collectAsState(initial = "DARK")
     val themeMode = runCatching { ThemeMode.valueOf(themeModeName) }.getOrDefault(ThemeMode.DARK)
+    val dataMode by repo.dataMode.collectAsState(initial = DataMode.AUTO)
+    val artworkMode by repo.artworkMode.collectAsState(initial = ArtworkMode.WIFI_ONLY)
+    val monoAudio by repo.monoAudio.collectAsState(initial = false)
+    val fastStartBuffer by repo.fastStartBuffer.collectAsState(initial = false)
+    val playbackMode by repo.playbackMode.collectAsState(initial = PlaybackMode.SERIAL)
+    val loadArtwork = remember(artworkMode, dataMode) { repo.shouldLoadArtwork(artworkMode, dataMode) }
+    val effectiveLowData = lowData || dataMode == DataMode.NANO ||
+        (dataMode == DataMode.AUTO && repo.networkProfile() == com.tera.radio.data.NetProfile.CONSTRAINED_2G)
     val updateUrl by repo.updateUrl.collectAsState(initial = "https://github.com/ImmortalBeggar/tricklenet-planetary-radio/releases")
 
     val scope = rememberCoroutineScope()
@@ -201,8 +219,8 @@ fun TeraApp(
         }
     }
 
-    LaunchedEffect(autoReconnect, reconnectDelay, bufferMb, savedVolume, savedMuted) {
-        player.configure(autoReconnect, reconnectDelay, bufferMb, savedVolume, savedMuted)
+    LaunchedEffect(autoReconnect, reconnectDelay, bufferMb, savedVolume, savedMuted, fastStartBuffer, monoAudio) {
+        player.configure(autoReconnect, reconnectDelay, bufferMb, savedVolume, savedMuted, fastStartBuffer, monoAudio)
     }
 
     // Sleep timer: counts down only while audio is actually playing.
@@ -310,7 +328,7 @@ fun TeraApp(
                     )
                     Text("Planetary Radio 💦🌍📻", style = MaterialTheme.typography.labelMedium, color = InkMuted)
                 }
-                if (lowData) {
+                if (effectiveLowData) {
                     DataBadge()
                 }
             }
@@ -319,23 +337,20 @@ fun TeraApp(
             Column {
                 NowPlayingBar(
                     state = playerState,
-                    isFavorite = playerState.current?.let { c -> favorites.any { it.stationuuid == c.stationuuid } } ?: false,
+                    loadArtwork = loadArtwork,
                     sleepRemainingSec = sleepRemainingSec,
-                    canGoPrevious = shuffleIndex > 0,
                     canGoNext = nextShuffleIndex() != null,
+                    onOpenNow = { tab = Tab.Now },
                     onTogglePlay = { player.togglePause() },
-                    onStop = { player.stop(); scope.launch { repo.setSleepMinutes(0) } },
-                    onToggleFavorite = { playerState.current?.let { s -> scope.launch { repo.toggleFavorite(s) } } },
-                    onOpenDetails = { playerState.current?.let { detailsStation = it } },
-                    onToggleMute = { scope.launch { repo.setMuted(!savedMuted) } },
-                    onVolumeChange = { value -> scope.launch { repo.setVolume(value) } },
-                    onPrevious = { playShufflePrevious() },
                     onNext = { playShuffleNext() },
+                    onStop = { player.stop(); scope.launch { repo.setSleepMinutes(0) } },
                 )
                 NavigationBar(containerColor = Surface2, tonalElevation = 0.dp) {
                     val items = listOf(
                         Tab.Home to Icons.Rounded.Home,
                         Tab.Search to Icons.Rounded.Search,
+                        Tab.Now to Icons.Rounded.GraphicEq,
+                        Tab.Doctor to Icons.Rounded.MonitorHeart,
                         Tab.Settings to Icons.Rounded.Settings
                     )
                     items.forEach { (t, icon) ->
@@ -406,6 +421,7 @@ fun TeraApp(
                     playCounts = playCounts,
                     currentId = playerState.current?.stationuuid,
                     isPlaying = playerState.isPlaying,
+                    loadArtwork = loadArtwork,
                     onPlay = ::playStation,
                     onToggleFavorite = { s -> scope.launch { repo.toggleFavorite(s) } },
                     onOpenDetails = { detailsStation = it },
@@ -429,10 +445,11 @@ fun TeraApp(
                 )
                 Tab.Search -> SearchScreen(
                     repo = repo,
-                    lowData = lowData,
+                    lowData = effectiveLowData,
                     favorites = favorites,
                     currentId = playerState.current?.stationuuid,
                     isPlaying = playerState.isPlaying,
+                    loadArtwork = loadArtwork,
                     searchHistory = searchHistory,
                     onPlay = ::playStation,
                     onToggleFavorite = { s -> scope.launch { repo.toggleFavorite(s) } },
@@ -444,6 +461,56 @@ fun TeraApp(
                         shufflePlayedVersion++
                         notify("Shuffle ready: ${picks.size} stations")
                     }
+                )
+                Tab.Now -> NowScreen(
+                    state = playerState,
+                    loadArtwork = loadArtwork,
+                    isFavorite = playerState.current?.let { c -> favorites.any { it.stationuuid == c.stationuuid } } ?: false,
+                    playbackMode = playbackMode,
+                    sleepRemainingSec = sleepRemainingSec,
+                    canGoPrevious = shuffleIndex > 0,
+                    canGoNext = nextShuffleIndex() != null,
+                    onTogglePlay = { player.togglePause() },
+                    onStop = { player.stop(); scope.launch { repo.setSleepMinutes(0) } },
+                    onPrevious = { playShufflePrevious() },
+                    onNext = { playShuffleNext() },
+                    onCycleMode = {
+                        val nextMode = playbackMode.next()
+                        scope.launch { repo.setPlaybackMode(nextMode) }
+                        notify("Mode: ${nextMode.label}")
+                    },
+                    onToggleFavorite = { s -> scope.launch { repo.toggleFavorite(s) } },
+                    onOpenDetails = { detailsStation = it },
+                    onShare = { st ->
+                        val send = Intent(Intent.ACTION_SEND).setType("text/plain")
+                            .putExtra(Intent.EXTRA_SUBJECT, st.name)
+                            .putExtra(Intent.EXTRA_TEXT, "Listen to ${st.name} on Tricklenet Planetary Radio:\n${st.streamUrl()}")
+                        runCatching { context.startActivity(Intent.createChooser(send, "Share station")) }
+                    },
+                    onToggleMute = { scope.launch { repo.setMuted(!savedMuted) } },
+                    onVolumeChange = { value -> scope.launch { repo.setVolume(value) } },
+                    onGoHome = { tab = Tab.Home }
+                )
+                Tab.Doctor -> DoctorScreen(
+                    repo = repo,
+                    dataMode = dataMode,
+                    artworkMode = artworkMode,
+                    favoritesCount = favorites.size,
+                    recentsCount = recents.size,
+                    blockedCount = blockedStations.size,
+                    playerState = playerState,
+                    onRefreshBroadcast = {
+                        scope.launch {
+                            updater.fetchBroadcast().onSuccess { msg ->
+                                broadcast = msg
+                                notify(if (msg != null) "Broadcast refreshed" else "No active broadcast")
+                            }.onFailure { err ->
+                                RadioLog.e("broadcast", err.message ?: "fetch failed")
+                                notify("Broadcast refresh failed")
+                            }
+                        }
+                    },
+                    onNotify = ::notify
                 )
                 Tab.Settings -> SettingsScreen(
                     lowData = lowData,
@@ -461,8 +528,18 @@ fun TeraApp(
                     maxHistory = maxHistory,
                     searchHistory = searchHistory,
                     blockedStations = blockedStations,
+                    themeMode = themeMode,
+                    dataMode = dataMode,
+                    artworkMode = artworkMode,
+                    monoAudio = monoAudio,
+                    fastStartBuffer = fastStartBuffer,
+                    updateUrl = updateUrl,
                     onLowDataChange = { scope.launch { repo.setLowData(it) } },
                     onPreferLowBitrateChange = { scope.launch { repo.setPreferLowBitrate(it) } },
+                    onDataModeChange = { scope.launch { repo.setDataMode(it) } },
+                    onArtworkModeChange = { scope.launch { repo.setArtworkMode(it) } },
+                    onMonoAudioChange = { scope.launch { repo.setMonoAudio(it) } },
+                    onFastStartBufferChange = { scope.launch { repo.setFastStartBuffer(it) } },
                     onSleepChange = { scope.launch { repo.setSleepMinutes(it) } },
                     onAutoReconnectChange = { scope.launch { repo.setAutoReconnect(it) } },
                     onReconnectDelayChange = { scope.launch { repo.setReconnectDelay(it) } },
@@ -486,8 +563,6 @@ fun TeraApp(
                             notify("${station.name} unhidden")
                         }
                     },
-                    themeMode = themeMode,
-                    updateUrl = updateUrl,
                     onThemeModeChange = { mode -> scope.launch { repo.setThemeMode(mode.name) } },
                     onUpdateUrlChange = { url -> scope.launch { repo.setUpdateUrl(url) } },
                     onCheckForUpdates = ::checkForUpdates,

@@ -1,6 +1,8 @@
 package com.tera.radio.data
 
 import android.content.Context
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.floatPreferencesKey
@@ -46,6 +48,35 @@ enum class BitrateFilter(val label: String) {
     }
 }
 
+enum class DataMode(val label: String, val desc: String) {
+    AUTO("Auto (Smart)", "Detects 2G/metered links and auto-switches to low bitrate"),
+    NANO("Nano (2G)", "Smallest payloads, 32–64 kbps first, no artwork"),
+    LEAN("Lean", "Balanced sync, cached artwork on Wi-Fi"),
+    RICH("Wi-Fi Rich", "Full search limits and artwork"),
+}
+
+enum class ArtworkMode(val label: String) {
+    OFF("Off"),
+    WIFI_ONLY("Wi-Fi only"),
+    ALWAYS("Always"),
+}
+
+enum class PlaybackMode(val label: String, val description: String) {
+    SERIAL("Serial", "Plays through list in order"),
+    REPEAT_ONE("Repeat one", "Keeps current station"),
+    LOOP("Loop", "Wraps back to the top"),
+    SHUFFLE("Shuffle", "Picks randomly");
+
+    fun next(): PlaybackMode = entries[(ordinal + 1) % entries.size]
+}
+
+enum class NetProfile(val label: String) {
+    OFFLINE("Offline"),
+    CONSTRAINED_2G("Constrained / 2G"),
+    CELLULAR("Cellular"),
+    WIFI_FAST("Wi-Fi / Fast"),
+}
+
 class RadioRepository(private val context: Context) {
     private val client = OkHttpClient.Builder()
         .connectTimeout(8, TimeUnit.SECONDS)
@@ -77,6 +108,11 @@ class RadioRepository(private val context: Context) {
     val defaultUpdateUrl = "https://github.com/ImmortalBeggar/tricklenet-planetary-radio/releases"
     private val cachedTopKey = stringPreferencesKey("cached_top_json")
     private val themeKey = stringPreferencesKey("theme_mode")
+    private val dataModeKey = stringPreferencesKey("data_mode")
+    private val artworkModeKey = stringPreferencesKey("artwork_mode")
+    private val monoAudioKey = booleanPreferencesKey("mono_audio")
+    private val fastStartKey = booleanPreferencesKey("fast_start_buffer")
+    private val playbackModeKey = stringPreferencesKey("playback_mode")
 
     private val servers = listOf(
         "https://de1.api.radio-browser.info",
@@ -116,6 +152,17 @@ class RadioRepository(private val context: Context) {
     val muted: Flow<Boolean> = context.radioDataStore.data.map { it[mutedKey] ?: false }
     val themeMode: Flow<String> = context.radioDataStore.data.map { it[themeKey] ?: "dark" }
     val updateUrl: Flow<String> = context.radioDataStore.data.map { it[updateUrlKey] ?: defaultUpdateUrl }
+    val dataMode: Flow<DataMode> = context.radioDataStore.data.map { prefs ->
+        runCatching { DataMode.valueOf(prefs[dataModeKey] ?: "AUTO") }.getOrDefault(DataMode.AUTO)
+    }
+    val artworkMode: Flow<ArtworkMode> = context.radioDataStore.data.map { prefs ->
+        runCatching { ArtworkMode.valueOf(prefs[artworkModeKey] ?: "WIFI_ONLY") }.getOrDefault(ArtworkMode.WIFI_ONLY)
+    }
+    val monoAudio: Flow<Boolean> = context.radioDataStore.data.map { it[monoAudioKey] ?: false }
+    val fastStartBuffer: Flow<Boolean> = context.radioDataStore.data.map { it[fastStartKey] ?: false }
+    val playbackMode: Flow<PlaybackMode> = context.radioDataStore.data.map { prefs ->
+        runCatching { PlaybackMode.valueOf(prefs[playbackModeKey] ?: "SERIAL") }.getOrDefault(PlaybackMode.SERIAL)
+    }
 
     suspend fun setSleepMinutes(min: Int) = edit { it[sleepMinutesKey] = min.coerceAtLeast(0) }
     suspend fun setLowData(enabled: Boolean) = edit { it[lowDataKey] = enabled }
@@ -132,6 +179,73 @@ class RadioRepository(private val context: Context) {
     suspend fun setMaxHistory(size: Int) = edit { it[maxHistoryKey] = size.coerceIn(0, 50) }
     suspend fun setThemeMode(mode: String) = edit { it[themeKey] = mode }
     suspend fun setUpdateUrl(url: String) = edit { it[updateUrlKey] = url.trim() }
+    suspend fun setDataMode(mode: DataMode) = edit {
+        it[dataModeKey] = mode.name
+        it[lowDataKey] = mode == DataMode.NANO || (mode == DataMode.AUTO && networkProfile() == NetProfile.CONSTRAINED_2G)
+    }
+    suspend fun setArtworkMode(mode: ArtworkMode) = edit { it[artworkModeKey] = mode.name }
+    suspend fun setMonoAudio(enabled: Boolean) = edit { it[monoAudioKey] = enabled }
+    suspend fun setFastStartBuffer(enabled: Boolean) = edit { it[fastStartKey] = enabled }
+    suspend fun setPlaybackMode(mode: PlaybackMode) = edit { it[playbackModeKey] = mode.name }
+
+    fun networkProfile(): NetProfile {
+        val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return NetProfile.OFFLINE
+        val net = cm.activeNetwork ?: return NetProfile.OFFLINE
+        val caps = cm.getNetworkCapabilities(net) ?: return NetProfile.OFFLINE
+        if (!caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)) return NetProfile.OFFLINE
+        val downKbps = caps.linkDownstreamBandwidthKbps
+        val isWifi = caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) ||
+            caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET)
+        return when {
+            downKbps in 1..400 -> NetProfile.CONSTRAINED_2G
+            isWifi -> NetProfile.WIFI_FAST
+            caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) -> NetProfile.CELLULAR
+            else -> NetProfile.WIFI_FAST
+        }
+    }
+
+    fun shouldLoadArtwork(artworkMode: ArtworkMode, dataMode: DataMode): Boolean {
+        if (dataMode == DataMode.NANO) return false
+        val profile = networkProfile()
+        if (dataMode == DataMode.AUTO && profile == NetProfile.CONSTRAINED_2G) return false
+        return when (artworkMode) {
+            ArtworkMode.OFF -> false
+            ArtworkMode.WIFI_ONLY -> profile == NetProfile.WIFI_FAST
+            ArtworkMode.ALWAYS -> true
+        }
+    }
+
+    suspend fun runDiagnosticsProbe(): String = withContext(Dispatchers.IO) {
+        val profile = networkProfile()
+        val rbStart = System.currentTimeMillis()
+        val rbStatus = runCatching {
+            val srv = pickServer()
+            val req = Request.Builder()
+                .url("$srv/json/stats")
+                .header("User-Agent", "TricklenetRadio/${BuildConfig.VERSION_NAME} (Android)")
+                .build()
+            client.newCall(req).execute().use { resp ->
+                if (resp.isSuccessful) "OK (${System.currentTimeMillis() - rbStart} ms, $srv)"
+                else "HTTP ${resp.code} ($srv)"
+            }
+        }.getOrElse { "FAIL: ${it.message}" }
+
+        val ghStart = System.currentTimeMillis()
+        val ghStatus = runCatching {
+            val req = Request.Builder()
+                .url("https://raw.githubusercontent.com/ImmortalBeggar/tricklenet-planetary-radio/master/broadcast.json")
+                .header("User-Agent", "TricklenetRadio/${BuildConfig.VERSION_NAME} (Android)")
+                .build()
+            client.newCall(req).execute().use { resp ->
+                if (resp.isSuccessful) "OK (${System.currentTimeMillis() - ghStart} ms)"
+                else "HTTP ${resp.code}"
+            }
+        }.getOrElse { "FAIL: ${it.message}" }
+
+        val summary = "Net=${profile.label} | RadioBrowser=$rbStatus | GitHub=$ghStatus"
+        RadioLog.i("diag", summary)
+        summary
+    }
 
     private suspend fun edit(block: (androidx.datastore.preferences.core.MutablePreferences) -> Unit) {
         context.radioDataStore.edit(block)

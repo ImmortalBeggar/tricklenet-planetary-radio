@@ -54,6 +54,8 @@
             android:exported="true">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="com.tricklenet.radio.WIDGET_TOGGLE" />
+                <action android:name="com.tricklenet.radio.WIDGET_STOP" />
             </intent-filter>
             <meta-data
                 android:name="android.appwidget.provider"

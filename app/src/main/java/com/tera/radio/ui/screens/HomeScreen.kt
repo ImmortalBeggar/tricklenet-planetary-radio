@@ -49,6 +49,7 @@ fun HomeScreen(
     playCounts: Map<String, Int>,
     currentId: String?,
     isPlaying: Boolean,
+    loadArtwork: Boolean = true,
     onPlay: (Station) -> Unit,
     onToggleFavorite: (Station) -> Unit,
     onOpenDetails: (Station) -> Unit,
@@ -132,6 +133,7 @@ fun HomeScreen(
                     isCurrent = station.stationuuid == currentId,
                     isPlaying = isPlaying && station.stationuuid == currentId,
                     isFavorite = true,
+                    loadArtwork = loadArtwork,
                     onPlay = { onPlay(station) },
                     onToggleFavorite = { onToggleFavorite(station) },
                     onOpenDetails = { onOpenDetails(station) }
@@ -160,6 +162,7 @@ fun HomeScreen(
                     isPlaying = isPlaying && station.stationuuid == currentId,
                     isFavorite = isFav,
                     playCount = plays,
+                    loadArtwork = loadArtwork,
                     onPlay = { onPlay(station) },
                     onToggleFavorite = { onToggleFavorite(station) },
                     onOpenDetails = { onOpenDetails(station) },

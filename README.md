@@ -16,7 +16,13 @@ This is an independent Android project inspired by TERA, not the official TERA t
 
 ## Features
 
-- **Smart multi-keyword & fuzzy search**: matches across name, tags, language, and country with a Preferred Quality slider (32–320+ kbps) and low-bitrate priority in Low Data mode
+- **5-Tab Layout (`Home · Search · Now · Doctor · Settings`)**:
+  - **Now Playing Desk**: Full-screen player with artwork, live ICY track/artist telemetry, 64 dp Play/Pause, Next/Previous, playback mode cycle (`Serial` / `Repeat one` / `Loop` / `Shuffle`), volume/mute slider, sleep timer countdown, Share & Station Details; plus a compact mini player bar above the nav bar
+  - **Doctor Diagnostics Tab**: Persistent rolling logs (`radio_log.txt`, All/Errors filter), live **Run diagnostics** probes (Radio Browser latency, GitHub broadcast reachability, network classification), Copy/Share report
+- **Adaptive Icon**: Proper Android adaptive launcher icon (`drawable-*/ic_launcher_foreground.png` + gradient background + legacy mipmaps)
+- **TARDIS-Grade Network Engine**: `DataMode` (`Auto (Smart)` / `Nano (2G)` / `Lean` / `Wi-Fi Rich`) via `ConnectivityManager`, artwork policies (`Off` / `Wi-Fi only` / `Always`), plus working **Experimental** toggles (**Mono downmix** & **Fast-start low buffer**)
+- **Interactive Home-Screen Widget**: `RadioWidgetProvider` with direct **Play / Pause** service control, plus `ACTION_VIEW` deep-linking for audio/playlist links
+- **Smart multi-keyword & fuzzy search**: matches across name, tags, language, and country with a Preferred Quality slider (32–320+ kbps) and low-bitrate priority in Low Data / Auto 2G mode
 - **Starter library (`stations_preload.json`)**: 19 curated low-bitrate Hindi, Bangla, English & Punjabi stations (syncable from GitHub) with 1-tap preload by language on Home
 - **Custom stream URLs & list management**: add any `http://`/`https://` stream, remove individual recents, or clear lists
 - **Station images**: asynchronous Coil loading (128 px cached, instant fallback icon)

@@ -64,6 +64,7 @@ fun SearchScreen(
     favorites: List<Station>,
     currentId: String?,
     isPlaying: Boolean,
+    loadArtwork: Boolean = true,
     searchHistory: List<SearchEntry>,
     onPlay: (Station) -> Unit,
     onToggleFavorite: (Station) -> Unit,
@@ -144,7 +145,7 @@ fun SearchScreen(
                 value = query,
                 onValueChange = { query = it },
                 modifier = Modifier.fillMaxWidth(),
-                placeholder = { Text(mode.hint, color = InkMuted) },
+                placeholder = { Text("Search name, language, genre, country…", color = InkMuted) },
                 leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null, tint = InkMuted) },
                 singleLine = true,
                 shape = RoundedCornerShape(16.dp),
@@ -158,28 +159,6 @@ fun SearchScreen(
                     cursorColor = Accent,
                 )
             )
-            Spacer(Modifier.height(10.dp))
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                items(SearchMode.entries.toList()) { m ->
-                    FilterChip(
-                        selected = mode == m,
-                        onClick = { mode = m },
-                        label = { Text(m.label) },
-                        colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = Accent.copy(alpha = 0.2f),
-                            selectedLabelColor = Accent,
-                            containerColor = Surface2,
-                            labelColor = InkDim,
-                        ),
-                        border = FilterChipDefaults.filterChipBorder(
-                            enabled = true,
-                            selected = mode == m,
-                            selectedBorderColor = Accent.copy(alpha = 0.5f),
-                            borderColor = Border,
-                        )
-                    )
-                }
-            }
             Spacer(Modifier.height(8.dp))
             val bitrateLabel = if (preferredBitrate >= 320f) "Any (up to 320+ kbps)" else "Up to ${preferredBitrate.toInt()} kbps"
             Text("Preferred quality: $bitrateLabel", style = MaterialTheme.typography.labelMedium, color = InkMuted)
@@ -288,6 +267,7 @@ fun SearchScreen(
                     isCurrent = station.stationuuid == currentId,
                     isPlaying = isPlaying && station.stationuuid == currentId,
                     isFavorite = isFav,
+                    loadArtwork = loadArtwork,
                     onPlay = { onPlay(station) },
                     onToggleFavorite = { onToggleFavorite(station) },
                     onOpenDetails = { onOpenDetails(station) }

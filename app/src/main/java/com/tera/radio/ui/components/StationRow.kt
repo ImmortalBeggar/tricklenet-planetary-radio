@@ -61,6 +61,7 @@ fun StationRow(
     isPlaying: Boolean,
     isFavorite: Boolean,
     playCount: Int = 0,
+    loadArtwork: Boolean = true,
     onPlay: () -> Unit,
     onToggleFavorite: () -> Unit,
     onOpenDetails: () -> Unit,
@@ -92,7 +93,7 @@ fun StationRow(
                         tint = if (isCurrent) Accent else InkDim,
                         modifier = Modifier.size(22.dp)
                     )
-                    if (station.favicon.isNotBlank()) {
+                    if (loadArtwork && station.favicon.isNotBlank()) {
                         AsyncImage(
                             model = ImageRequest.Builder(LocalContext.current)
                                 .data(station.favicon)

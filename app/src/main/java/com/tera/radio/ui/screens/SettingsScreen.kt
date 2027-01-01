@@ -45,6 +45,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.tera.radio.data.ArtworkMode
+import com.tera.radio.data.DataMode
 import com.tera.radio.data.SearchEntry
 import com.tera.radio.data.Station
 import com.tera.radio.ui.theme.Accent
@@ -72,9 +74,17 @@ fun SettingsScreen(
     searchHistory: List<SearchEntry>,
     blockedStations: List<Station>,
     themeMode: ThemeMode,
+    dataMode: DataMode,
+    artworkMode: ArtworkMode,
+    monoAudio: Boolean,
+    fastStartBuffer: Boolean,
     updateUrl: String,
     onLowDataChange: (Boolean) -> Unit,
     onPreferLowBitrateChange: (Boolean) -> Unit,
+    onDataModeChange: (DataMode) -> Unit,
+    onArtworkModeChange: (ArtworkMode) -> Unit,
+    onMonoAudioChange: (Boolean) -> Unit,
+    onFastStartBufferChange: (Boolean) -> Unit,
     onSleepChange: (Int) -> Unit,
     onAutoReconnectChange: (Boolean) -> Unit,
     onReconnectDelayChange: (Int) -> Unit,
@@ -103,12 +113,33 @@ fun SettingsScreen(
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        Text("Settings", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+        Text("SETTINGS", style = MaterialTheme.typography.labelSmall, color = Accent, letterSpacing = androidx.compose.ui.unit.TextUnit(2f, androidx.compose.ui.unit.TextUnitType.Sp))
+        Text("Tuned for slow networks", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
         Text(
-            "Tricklenet Planetary Radio keeps useful radio controls in a native interface. Low data mode is on by default for 2G and limited plans.",
+            "Auto mode detects 2G/metered connections and prioritizes lowest-bitrate working streams automatically.",
             style = MaterialTheme.typography.bodyMedium,
             color = InkDim
         )
+
+        SettingCard(title = "Data & network mode", subtitle = "Choose how aggressively the app saves bandwidth.") {
+            ChoiceChips(
+                title = "Network preset",
+                options = DataMode.entries.toList(),
+                selected = dataMode,
+                label = { it.label },
+                onSelect = onDataModeChange
+            )
+            Spacer(Modifier.height(4.dp))
+            Text(dataMode.desc, style = MaterialTheme.typography.bodySmall, color = InkMuted)
+            Spacer(Modifier.height(10.dp))
+            ChoiceChips(
+                title = "Station artwork",
+                options = ArtworkMode.entries.toList(),
+                selected = artworkMode,
+                label = { it.label },
+                onSelect = onArtworkModeChange
+            )
+        }
 
         SettingCard(title = "Appearance", subtitle = "Pick a theme that fits your device and lighting.") {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -320,19 +351,31 @@ fun SettingsScreen(
         }
 
         SettingCard(
-            title = "Experimental (Low-Bandwidth)",
-            subtitle = "Tips & controls for 2G / weak connections."
+            title = "Experimental (Bandwidth & Audio)",
+            subtitle = "Real-time ExoPlayer strategies for 2G / weak connections."
         ) {
+            SettingToggle(
+                title = "Mono downmix",
+                subtitle = "Requests single-channel audio decoding. Keeps voice/speech legible on poor links with lower decode overhead.",
+                checked = monoAudio,
+                onCheckedChange = onMonoAudioChange
+            )
+            Spacer(Modifier.height(10.dp))
+            SettingToggle(
+                title = "Fast-start low buffer",
+                subtitle = "Halves initial prebuffer (1.5s vs 3s) so streams begin playing faster on slow networks. Turn off if audio stutters.",
+                checked = fastStartBuffer,
+                onCheckedChange = onFastStartBufferChange
+            )
+            Spacer(Modifier.height(8.dp))
             Text(
-                "• Auto Low-Bitrate Priority: When Low Data mode is on, searches and smart discovery automatically sort lowest-bitrate working streams (32–64 kbps) first.\n" +
-                    "• Smaller Stream Buffer: Set Stream Buffer to 50 MB above for faster startup on slow networks, or 150–200 MB on unstable mobile data.\n" +
-                    "• Mono / Speech Legibility: AAC+ and 48–64 kbps streams preserve clear voice & music at ~20–30 MB/hour.",
-                style = MaterialTheme.typography.bodyMedium,
-                color = InkDim
+                "Note: Applies immediately to new streams and reconnects. Combine with Auto/Nano data mode for ~20–30 MB/hour listening.",
+                style = MaterialTheme.typography.bodySmall,
+                color = InkMuted
             )
         }
 
-        SettingCard(title = "Community & Ideology", subtitle = "Open, ad-free planetary radio.") {
+        SettingCard(title = "Community & Support", subtitle = "Open, ad-free planetary radio.") {
             val uriHandler = androidx.compose.ui.platform.LocalUriHandler.current
             Text(
                 "Tricklenet Planetary Radio is built to be lightweight, ad-free, and respectful of your data and battery — no accounts, no tracking, just direct streams from around the world.",
@@ -351,38 +394,6 @@ fun SettingsScreen(
                     shape = RoundedCornerShape(12.dp)
                 ) { Text("Star on GitHub") }
             }
-        }
-
-        SettingCard(title = "Diagnostics (Doctor)", subtitle = "Device, network & permission snapshot.") {
-            val ctx = androidx.compose.ui.platform.LocalContext.current
-            val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
-            val notifyOk = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
-                androidx.core.content.ContextCompat.checkSelfPermission(
-                    ctx,
-                    android.Manifest.permission.POST_NOTIFICATIONS
-                ) == android.content.pm.PackageManager.PERMISSION_GRANTED
-            } else true
-            val cm = ctx.getSystemService(android.content.Context.CONNECTIVITY_SERVICE) as android.net.ConnectivityManager
-            val caps = cm.getNetworkCapabilities(cm.activeNetwork)
-            val netLabel = when {
-                caps == null -> "Offline"
-                caps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_WIFI) -> "Wi-Fi"
-                caps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_CELLULAR) -> "Cellular"
-                else -> "Connected"
-            }
-            val report = buildString {
-                appendLine("App: Tricklenet Planetary Radio v${BuildConfig.VERSION_NAME} (build ${BuildConfig.VERSION_CODE})")
-                appendLine("Package: ${ctx.packageName}")
-                appendLine("Device: ${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL} (Android ${android.os.Build.VERSION.RELEASE})")
-                appendLine("Network: $netLabel | Low-data: $lowData | Buffer: $bufferMb MB")
-                append("Notifications permission: ${if (notifyOk) "Granted" else "Denied"}")
-            }
-            Text(report, style = MaterialTheme.typography.bodySmall, color = InkDim)
-            Spacer(Modifier.height(8.dp))
-            androidx.compose.material3.OutlinedButton(
-                onClick = { clipboard.setText(androidx.compose.ui.text.AnnotatedString(report)) },
-                shape = RoundedCornerShape(12.dp)
-            ) { Text("Copy diagnostics") }
         }
 
         SettingCard(title = "About & credits", subtitle = null) {
@@ -528,9 +539,17 @@ private fun SettingsScreenPreview() {
             searchHistory = emptyList(),
             blockedStations = emptyList(),
             themeMode = ThemeMode.DARK,
+            dataMode = DataMode.AUTO,
+            artworkMode = ArtworkMode.WIFI_ONLY,
+            monoAudio = false,
+            fastStartBuffer = false,
             updateUrl = "",
             onLowDataChange = {},
             onPreferLowBitrateChange = {},
+            onDataModeChange = {},
+            onArtworkModeChange = {},
+            onMonoAudioChange = {},
+            onFastStartBufferChange = {},
             onSleepChange = {},
             onAutoReconnectChange = {},
             onReconnectDelayChange = {},

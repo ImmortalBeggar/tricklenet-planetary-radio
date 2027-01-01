@@ -37,6 +37,8 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        com.tera.radio.data.RadioLog.init(applicationContext)
+        com.tera.radio.data.RadioLog.i("app", "Launched Tricklenet Planetary Radio")
         incomingStreamUrl.value = intent?.dataString
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
             ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
