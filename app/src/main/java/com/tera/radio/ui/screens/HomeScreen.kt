@@ -11,7 +11,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Search
@@ -58,7 +60,7 @@ fun HomeScreen(
     onRemoveRecent: (Station) -> Unit,
     onClearRecents: () -> Unit,
     onClearFavorites: () -> Unit,
-    onPreloadLanguages: (Set<String>) -> Unit,
+    onPreloadLanguages: (Set<String>, Set<String>, String) -> Unit,
 ) {
     var showAddDialog by remember { mutableStateOf(false) }
     var showPreloadDialog by remember { mutableStateOf(false) }
@@ -76,8 +78,8 @@ fun HomeScreen(
     if (showPreloadDialog) {
         PreloadLibraryDialog(
             onDismiss = { showPreloadDialog = false },
-            onLoad = { langs ->
-                onPreloadLanguages(langs)
+            onLoad = { langs, tags, custom ->
+                onPreloadLanguages(langs, tags, custom)
                 showPreloadDialog = false
             }
         )
@@ -286,47 +288,95 @@ private fun AddCustomStationDialog(
 @Composable
 private fun PreloadLibraryDialog(
     onDismiss: () -> Unit,
-    onLoad: (Set<String>) -> Unit,
+    onLoad: (Set<String>, Set<String>, String) -> Unit,
 ) {
-    val options = listOf("hindi" to "Hindi", "bengali" to "Bangla", "english" to "English", "punjabi" to "Punjabi")
-    var selected by remember { mutableStateOf(setOf("hindi", "bengali", "english")) }
+    val langOptions = listOf(
+        "english" to "English",
+        "hindi" to "Hindi",
+        "bengali" to "Bangla",
+        "punjabi" to "Punjabi",
+        "spanish" to "Spanish",
+        "french" to "French",
+        "german" to "German",
+        "arabic" to "Arabic",
+        "portuguese" to "Portuguese",
+        "italian" to "Italian",
+        "japanese" to "Japanese",
+        "korean" to "Korean",
+        "chinese" to "Chinese",
+        "russian" to "Russian",
+        "turkish" to "Turkish",
+        "indonesian" to "Indonesian",
+    )
+    val tagOptions = listOf("news", "music", "drama", "talk", "jazz", "lofi", "classical", "rock")
+    var selectedLangs by remember { mutableStateOf(setOf("english")) }
+    var selectedTags by remember { mutableStateOf(emptySet<String>()) }
+    var customFilter by remember { mutableStateOf("") }
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Quick starter library") },
+        title = { Text("World starter library") },
         text = {
-            androidx.compose.foundation.layout.Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            androidx.compose.foundation.layout.Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
                 Text(
-                    "Preload active low-bitrate stations (music, news, drama & talk) into your Favorites for instant listening:",
-                    style = MaterialTheme.typography.bodyMedium,
+                    "Pick any world languages or genres to preload famous low-bitrate stations into Favorites (works offline & refreshes live when online):",
+                    style = MaterialTheme.typography.bodySmall,
                     color = InkDim
                 )
+                Text("Languages", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
                 androidx.compose.foundation.layout.FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
-                    options.forEach { (key, label) ->
-                        val active = key in selected
+                    langOptions.forEach { (key, label) ->
+                        val active = key in selectedLangs
                         androidx.compose.material3.FilterChip(
                             selected = active,
                             onClick = {
-                                selected = if (active) selected - key else selected + key
+                                selectedLangs = if (active) selectedLangs - key else selectedLangs + key
                             },
                             label = { Text(label) }
                         )
                     }
                 }
+                Text("Genres / Tags (optional)", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
+                androidx.compose.foundation.layout.FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    tagOptions.forEach { tag ->
+                        val active = tag in selectedTags
+                        androidx.compose.material3.FilterChip(
+                            selected = active,
+                            onClick = {
+                                selectedTags = if (active) selectedTags - tag else selectedTags + tag
+                            },
+                            label = { Text(tag.replaceFirstChar { it.uppercase() }) }
+                        )
+                    }
+                }
+                OutlinedTextField(
+                    value = customFilter,
+                    onValueChange = { customFilter = it },
+                    label = { Text("Any other language or country") },
+                    placeholder = { Text("e.g. tamil, swahili, brazil") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
             }
         },
         confirmButton = {
             Button(
-                onClick = { onLoad(selected) },
-                enabled = selected.isNotEmpty()
-            ) { Text("Load (${selected.size})") }
+                onClick = { onLoad(selectedLangs, selectedTags, customFilter) },
+                enabled = selectedLangs.isNotEmpty() || selectedTags.isNotEmpty() || customFilter.isNotBlank()
+            ) { Text("Load Selected") }
         },
         dismissButton = {
             Row {
-                TextButton(onClick = { onLoad(emptySet()) }) { Text("Load All") }
+                TextButton(onClick = { onLoad(emptySet(), emptySet(), "") }) { Text("Load World Mix") }
                 TextButton(onClick = onDismiss) { Text("Cancel") }
             }
         }

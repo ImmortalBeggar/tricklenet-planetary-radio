@@ -22,8 +22,8 @@ This is an independent Android project inspired by TERA, not the official TERA t
 - **Adaptive Icon**: Proper Android adaptive launcher icon (`drawable-*/ic_launcher_foreground.png` + gradient background + legacy mipmaps)
 - **TARDIS-Grade Network Engine**: `DataMode` (`Auto (Smart)` / `Nano (2G)` / `Lean` / `Wi-Fi Rich`) via `ConnectivityManager`, artwork policies (`Off` / `Wi-Fi only` / `Always`), plus working **Experimental** toggles (**Mono downmix** & **Fast-start low buffer**)
 - **Interactive Home-Screen Widget**: `RadioWidgetProvider` with direct **Play / Pause** service control, plus `ACTION_VIEW` deep-linking for audio/playlist links
-- **Smart multi-keyword & fuzzy search**: matches across name, tags, language, and country with a Preferred Quality slider (32–320+ kbps) and low-bitrate priority in Low Data / Auto 2G mode
-- **Starter library (`stations_preload.json`)**: 19 curated low-bitrate Hindi, Bangla, English & Punjabi stations (syncable from GitHub) with 1-tap preload by language on Home
+- **Smart multi-keyword & fuzzy search + Pagination**: matches across name, tags, language, and country with a Preferred Quality slider (32–320+ kbps), low-bitrate priority in Low Data / Auto 2G mode, and **Load next page** (`offset`) pagination
+- **Universal World Starter Library (`stations_preload.json`)**: 38 curated low-bitrate stations across 16 world languages (English, Hindi, Bangla, Punjabi, Spanish, French, German, Arabic, Portuguese, Italian, Japanese, Korean, Chinese, Russian, Turkish, Indonesian) + genres (`news`, `music`, `drama`, `talk`, `jazz`, `lofi`, `classical`, `rock`) + live Radio Browser fallback for any language/country on Earth
 - **Custom stream URLs & list management**: add any `http://`/`https://` stream, remove individual recents, or clear lists
 - **Station images**: asynchronous Coil loading (128 px cached, instant fallback icon)
 - **Home-screen widget & stream deep-linking**: `RadioWidgetProvider` for quick status/launch and `ACTION_VIEW` support for opening audio/playlist links directly

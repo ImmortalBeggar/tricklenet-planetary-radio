@@ -436,9 +436,10 @@ fun TeraApp(
                     onRemoveRecent = { s -> scope.launch { repo.removeRecent(s.stationuuid) } },
                     onClearRecents = { scope.launch { repo.clearRecents(); notify("Cleared recently played") } },
                     onClearFavorites = { scope.launch { repo.clearFavorites(); notify("Cleared favorites") } },
-                    onPreloadLanguages = { langs ->
+                    onPreloadLanguages = { langs, tags, custom ->
                         scope.launch {
-                            val count = repo.preloadLibrary(langs)
+                            notify("Loading starter stations…")
+                            val count = repo.preloadLibrary(langs, tags, custom)
                             notify(if (count > 0) "Loaded $count starter stations" else "Starter stations already loaded")
                         }
                     }

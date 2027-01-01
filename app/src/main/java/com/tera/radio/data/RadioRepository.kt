@@ -295,12 +295,17 @@ class RadioRepository(private val context: Context) {
     suspend fun clearFavorites() = edit { it.remove(favoritesKey) }
 
     /**
-     * Loads the bundled Hindi/Bangla/English station library (and optionally refreshes
-     * from GitHub) and adds matching stations to Favorites for instant playback.
+     * Loads curated global stations from `stations_preload.json` (or GitHub live copy)
+     * matching [languages], [tags], and [customFilter], plus fetches top-voted working
+     * low-bitrate stations live from Radio Browser when online.
      */
-    suspend fun preloadLibrary(languages: Set<String>): Int = withContext(Dispatchers.IO) {
+    suspend fun preloadLibrary(
+        languages: Set<String>,
+        tags: Set<String> = emptySet(),
+        customFilter: String = "",
+    ): Int = withContext(Dispatchers.IO) {
         val raw = runCatching {
-            val req = okhttp3.Request.Builder()
+            val req = Request.Builder()
                 .url("https://raw.githubusercontent.com/ImmortalBeggar/tricklenet-planetary-radio/master/stations_preload.json")
                 .header("User-Agent", "TricklenetRadio/${BuildConfig.VERSION_NAME} (Android)")
                 .build()
@@ -309,12 +314,44 @@ class RadioRepository(private val context: Context) {
             }
         }.getOrNull() ?: context.assets.open("stations_preload.json").bufferedReader().use { it.readText() }
 
-        val all = Station.listFromJson(raw)
-        val wanted = if (languages.isEmpty()) all else all.filter { st ->
-            val lang = st.language.lowercase()
-            val tags = st.tags.lowercase()
-            languages.any { l -> lang.contains(l.lowercase()) || tags.contains(l.lowercase()) }
+        val customTerms = customFilter.trim().lowercase().split(Regex("[,\\s]+")).filter { it.isNotBlank() }
+        val allLangs = (languages + customTerms).map { it.lowercase() }.toSet()
+        val allTags = tags.map { it.lowercase() }.toSet()
+
+        val all = Station.listFromJson(raw).toMutableList()
+
+        // Also query Radio Browser live for requested languages/tags so any world language works.
+        if (allLangs.isNotEmpty() || allTags.isNotEmpty()) {
+            allLangs.take(4).forEach { lang ->
+                val live = search(lang, SearchMode.LANGUAGE, limit = 6, lowData = true, bitrate = BitrateFilter.LOW)
+                    .getOrDefault(emptyList())
+                all.addAll(live)
+            }
+            allTags.take(3).forEach { tag ->
+                val live = search(tag, SearchMode.TAG, limit = 5, lowData = true, bitrate = BitrateFilter.LOW)
+                    .getOrDefault(emptyList())
+                all.addAll(live)
+            }
         }
+
+        val wanted = if (allLangs.isEmpty() && allTags.isEmpty()) {
+            all
+        } else {
+            all.filter { st ->
+                val lang = st.language.lowercase()
+                val stTags = st.tags.lowercase()
+                val country = st.country.lowercase()
+                val langOk = allLangs.isEmpty() || allLangs.any { l ->
+                    lang.contains(l) || stTags.contains(l) || country.contains(l)
+                }
+                val tagOk = allTags.isEmpty() || allTags.any { t -> stTags.contains(t) }
+                langOk && tagOk
+            }.ifEmpty { all.filter { st ->
+                val haystack = "${st.language} ${st.tags} ${st.country}".lowercase()
+                (allLangs + allTags).any { haystack.contains(it) }
+            } }
+        }.distinctBy { it.stationuuid }
+
         var added = 0
         edit { prefs ->
             val current = Station.listFromJson(prefs[favoritesKey] ?: "[]").toMutableList()
@@ -327,30 +364,32 @@ class RadioRepository(private val context: Context) {
             }
             prefs[favoritesKey] = Station.listToJson(current)
         }
+        RadioLog.i("preload", "Loaded $added starter stations (langs=$allLangs tags=$allTags)")
         added
     }
 
     /**
      * Multi-keyword, fuzzy-capable search across name, tags, language, and country,
-     * prioritizing working low-bitrate streams when [maxBitrateKbps] or [lowData] is active.
+     * with pagination ([offset]) and low-bitrate priority when [maxBitrateKbps] or [lowData] is active.
      */
     suspend fun smartSearch(
         query: String,
         maxBitrateKbps: Int,
         lowData: Boolean,
-        limit: Int = 35,
+        limit: Int = 25,
+        offset: Int = 0,
     ): Result<List<Station>> = withContext(Dispatchers.IO) {
         runCatching {
             val terms = query.trim().lowercase().split(Regex("\\s+")).filter { it.isNotBlank() }
-            if (terms.isEmpty()) return@runCatching topVoted(limit, lowData).getOrThrow()
+            if (terms.isEmpty()) return@runCatching topVoted(limit, lowData, offset).getOrThrow()
 
             val primary = terms.first()
-            val byName = search(primary, SearchMode.NAME, limit = limit, lowData = lowData).getOrDefault(emptyList())
+            val byName = search(primary, SearchMode.NAME, limit = limit, lowData = lowData, offset = offset).getOrDefault(emptyList())
             val byTag = if (byName.size < 8) {
-                search(primary, SearchMode.TAG, limit = limit, lowData = lowData).getOrDefault(emptyList())
+                search(primary, SearchMode.TAG, limit = limit, lowData = lowData, offset = offset).getOrDefault(emptyList())
             } else emptyList()
             val byLang = if (byName.size + byTag.size < 8) {
-                search(primary, SearchMode.LANGUAGE, limit = limit, lowData = lowData).getOrDefault(emptyList())
+                search(primary, SearchMode.LANGUAGE, limit = limit, lowData = lowData, offset = offset).getOrDefault(emptyList())
             } else emptyList()
 
             val merged = (byName + byTag + byLang).distinctBy { it.stationuuid }
@@ -464,12 +503,14 @@ class RadioRepository(private val context: Context) {
         limit: Int = 30,
         lowData: Boolean = true,
         bitrate: BitrateFilter = BitrateFilter.ALL,
+        offset: Int = 0,
     ): Result<List<Station>> = withContext(Dispatchers.IO) {
         runCatching {
             val effectiveLimit = if (lowData) minOf(limit, 25) else limit
             val base = pickServer()
             val url = "$base/json/stations/search".toHttpUrlOrNull()!!.newBuilder()
                 .addQueryParameter("limit", effectiveLimit.toString())
+                .addQueryParameter("offset", offset.coerceAtLeast(0).toString())
                 .addQueryParameter("hidebroken", "true")
                 .addQueryParameter("order", "votes")
                 .addQueryParameter("reverse", "true")
@@ -505,21 +546,29 @@ class RadioRepository(private val context: Context) {
         }
     }
 
-    suspend fun topVoted(limit: Int = 30, lowData: Boolean = true): Result<List<Station>> =
+    suspend fun topVoted(limit: Int = 30, lowData: Boolean = true, offset: Int = 0): Result<List<Station>> =
         withContext(Dispatchers.IO) {
             runCatching {
                 val effectiveLimit = if (lowData) minOf(limit, 25) else limit
                 val base = pickServer()
-                val url = "$base/json/stations/topvote/$effectiveLimit"
-                val stations = fetchStations(url.toHttpUrlOrNull()!!)
+                val url = "$base/json/stations/search".toHttpUrlOrNull()!!.newBuilder()
+                    .addQueryParameter("limit", effectiveLimit.toString())
+                    .addQueryParameter("offset", offset.coerceAtLeast(0).toString())
+                    .addQueryParameter("hidebroken", "true")
+                    .addQueryParameter("order", "votes")
+                    .addQueryParameter("reverse", "true")
+                    .build()
+                val stations = fetchStations(url)
                 val blocked = blockedStations.first().map { it.stationuuid }.toSet()
                 val filtered = stations.filter { it.streamUrl().isNotBlank() && it.stationuuid !in blocked }
                     .let { applyBitratePreference(it, BitrateFilter.ALL) }
-                edit { it[cachedTopKey] = Station.listToJson(filtered.take(25)) }
+                if (offset == 0) edit { it[cachedTopKey] = Station.listToJson(filtered.take(25)) }
                 filtered
             }.recoverCatching { err ->
-                val cached = cachedTopStations()
-                if (cached.isNotEmpty()) cached else throw err
+                if (offset == 0) {
+                    val cached = cachedTopStations()
+                    if (cached.isNotEmpty()) cached else throw err
+                } else throw err
             }
         }
 

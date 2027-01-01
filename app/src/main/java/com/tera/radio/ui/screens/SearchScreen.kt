@@ -26,6 +26,7 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
@@ -76,9 +77,13 @@ fun SearchScreen(
     var preferredBitrate by rememberSaveable { mutableStateOf(if (lowData) 64f else 320f) }
     var results by remember { mutableStateOf<List<Station>>(emptyList()) }
     var loading by remember { mutableStateOf(false) }
+    var loadingMore by remember { mutableStateOf(false) }
+    var currentOffset by remember { mutableStateOf(0) }
+    var canLoadMore by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var hasSearched by remember { mutableStateOf(false) }
     var shuffleResults by remember { mutableStateOf(false) }
+    val pageSize = if (lowData) 25 else 35
     val scope = rememberCoroutineScope()
 
     fun runSearch() {
@@ -88,13 +93,39 @@ fun SearchScreen(
         error = null
         hasSearched = true
         shuffleResults = false
+        currentOffset = 0
         scope.launch {
-            val res = repo.smartSearch(q, maxBitrateKbps = preferredBitrate.toInt(), lowData = lowData, limit = 35)
+            val res = repo.smartSearch(q, maxBitrateKbps = preferredBitrate.toInt(), lowData = lowData, limit = pageSize, offset = 0)
             loading = false
             res.onSuccess { list ->
                 results = list
+                canLoadMore = list.size >= 10
                 if (list.isEmpty()) error = "No stations found. Try a different search." else repo.addSearchHistory(q, mode)
             }.onFailure { error = friendlyNetError(it) }
+        }
+    }
+
+    fun loadNextPage() {
+        if (loading || loadingMore || shuffleResults) return
+        val nextOffset = currentOffset + pageSize
+        loadingMore = true
+        scope.launch {
+            val q = query.trim()
+            val res = if (hasSearched && q.isNotBlank()) {
+                repo.smartSearch(q, maxBitrateKbps = preferredBitrate.toInt(), lowData = lowData, limit = pageSize, offset = nextOffset)
+            } else {
+                repo.topVoted(limit = pageSize, lowData = lowData, offset = nextOffset)
+            }
+            loadingMore = false
+            res.onSuccess { more ->
+                currentOffset = nextOffset
+                val existingIds = results.map { it.stationuuid }.toSet()
+                val fresh = more.filterNot { it.stationuuid in existingIds }
+                results = results + fresh
+                canLoadMore = more.isNotEmpty()
+            }.onFailure {
+                canLoadMore = false
+            }
         }
     }
 
@@ -127,10 +158,12 @@ fun SearchScreen(
     LaunchedEffect(Unit) {
         if (results.isEmpty() && !hasSearched) {
             loading = true
-            val res = repo.topVoted(limit = 25, lowData = lowData)
+            val res = repo.topVoted(limit = pageSize, lowData = lowData, offset = 0)
             loading = false
-            res.onSuccess { results = it }
-                .onFailure { /* silent: user can search manually */ }
+            res.onSuccess {
+                results = it
+                canLoadMore = it.size >= 10
+            }.onFailure { /* silent: user can search manually */ }
         }
     }
 
@@ -272,6 +305,30 @@ fun SearchScreen(
                     onToggleFavorite = { onToggleFavorite(station) },
                     onOpenDetails = { onOpenDetails(station) }
                 )
+            }
+            if (results.isNotEmpty() && !shuffleResults) {
+                item {
+                    Column(
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Text(
+                            "Showing ${results.size} stations",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = InkMuted
+                        )
+                        if (canLoadMore) {
+                            Spacer(Modifier.height(6.dp))
+                            OutlinedButton(
+                                onClick = ::loadNextPage,
+                                enabled = !loadingMore,
+                                shape = RoundedCornerShape(14.dp)
+                            ) {
+                                Text(if (loadingMore) "Loading…" else "Load next page")
+                            }
+                        }
+                    }
+                }
             }
             item { Spacer(Modifier.height(80.dp)) }
         }
